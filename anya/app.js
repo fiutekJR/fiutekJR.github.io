@@ -1,0 +1,2611 @@
+/**
+ * Контроллер живой новогодней 2D-комнаты Кошачьего совета.
+ * Связывает RoomWorld (ходьба + мини-игра на Canvas), FestiveAudio (Шкатулка + Вивальди),
+ * кастомные модальные карточки (чтобы тосты и салют всегда были ПОВЕРХ них!),
+ * точечное обновление описи, подтверждение сброса и приветственную волну гирлянды.
+ */
+
+(() => {
+  const C = window.SITE_CONTENT;
+  const AudioFX = window.FestiveAudio;
+  const World = window.RoomWorld;
+
+  const STORAGE_KEY = 'anya_ny_room_v3';
+
+  const ICONS = {
+    mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
+    musicOn: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+    musicOff: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M3 3l18 18"/></svg>',
+    music: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+    candy: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="5"/><path d="M7 10L3 7v10l4-3"/><path d="M17 10l4-3v10l-4-3"/><path d="M10 10l4 4"/></svg>',
+    can: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="10" height="17" rx="3"/><path d="M7 8h10"/><path d="M10 4l1.5-2h3"/><path d="M11 12.5c1.6-1 3.2.5 2 2.4-1.2 1.8-3 1.2-2.8-.6"/></svg>',
+    paw: '<svg viewBox="0 0 24 24"><circle cx="7" cy="9" r="1.7"/><circle cx="11" cy="6.8" r="1.7"/><circle cx="15.3" cy="7.5" r="1.7"/><circle cx="18.2" cy="11" r="1.6"/><path d="M12 11.8c-2.6 0-5 2.4-4.7 4.7.2 1.5 1.8 2.2 3.3 1.9.9-.2 1.9-.2 2.8 0 1.5.3 3.1-.4 3.3-1.9.3-2.3-2.1-4.7-4.7-4.7Z"/></svg>',
+    compass: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.6,13.6 8.5,15.5 10.4,10.4"/></svg>',
+    box: '<svg viewBox="0 0 24 24"><path d="M3 9h18v11H3z"/><path d="M2 5h20v4H2z"/><path d="M12 5v15"/><path d="M12 5c-1.5-2.5-4.5-2.5-4.5-.5S10 5 12 5Z"/><path d="M12 5c1.5-2.5 4.5-2.5 4.5-.5S14 5 12 5Z"/></svg>',
+    star67: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .8-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.4 9.2l6-.8L12 3Z"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z"/></svg>',
+    gamepad: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="5"/><path d="M7.5 10v4M5.5 12h4"/><circle cx="15.8" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg>',
+    spark: '<svg viewBox="0 0 24 24"><path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2Z"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M5 13l4.5 4.5L19 7.5"/></svg>',
+    wpCheck: '<svg class="wp-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7.5"/></svg>',
+    arrowRight: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
+    close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    tree: '<svg viewBox="0 0 24 24"><path d="M12 3l5 7h-3l4 6H6l4-6H7l5-7Z"/><path d="M12 16v5"/></svg>'
+  };
+
+  const STATION_ICONS = {
+    cats: ICONS.paw,
+    tree: ICONS.tree,
+    box: ICONS.box,
+    letter: ICONS.mail,
+    finale: ICONS.spark
+  };
+
+  const placeBtn = document.getElementById('place-name');
+  const settings = document.getElementById('settings');
+  const settingsBtn = document.getElementById('btn-settings');
+  const effectsBtn = document.getElementById('btn-effects');
+  const els = {
+    appShell: document.querySelector('.app-shell'),
+    garland: document.getElementById('garland'),
+    snowCanvas: document.getElementById('snow-canvas'),
+    worldStage: document.getElementById('world-stage'),
+    courtHeader: document.getElementById('court-header'),
+    courtStatusPill: document.getElementById('court-status-pill'),
+    btnLeaveCourt: document.getElementById('btn-leave-court'),
+    boxHeader: document.getElementById('box-header'),
+    boxStatusPill: document.getElementById('box-status-pill'),
+    btnLeaveBox: document.getElementById('btn-leave-box'),
+    btnBoxPlay: document.getElementById('btn-box-play'),
+    courtDock: document.getElementById('court-dock'),
+    sceneCurtain: document.getElementById('scene-curtain'),
+    worldCanvas: document.getElementById('world-canvas'),
+    worldHint: document.getElementById('world-hint'),
+    gameOverlay: document.getElementById('game-overlay'),
+    roomHeader: document.getElementById('room-header'),
+    roomTitle: document.getElementById('room-title'),
+    visitedPill: document.getElementById('visited-pill'),
+    gameHud: document.getElementById('game-hud'),
+    gScore: document.getElementById('g-score'),
+    gCombo: document.getElementById('g-combo'),
+    gFever: document.getElementById('g-fever'),
+    gProgressTrack: document.getElementById('g-progress-track'),
+    gProgressFill: document.getElementById('g-progress-fill'),
+    gFeverTrack: document.getElementById('g-fever-track'),
+    gFeverFill: document.getElementById('g-fever-fill'),
+    gTicker: document.getElementById('g-ticker'),
+    btnExitGame: document.getElementById('btn-exit-game'),
+    waypoints: document.getElementById('waypoints'),
+    controlsExplore: document.getElementById('controls-explore'),
+    controlsGame: document.getElementById('controls-game'),
+    btnLeft: document.getElementById('btn-left'),
+    btnRight: document.getElementById('btn-right'),
+    btnAction: document.getElementById('btn-action'),
+    btnActionIcon: document.getElementById('btn-action-icon'),
+    btnActionLabel: document.getElementById('btn-action-label'),
+    thumbSlider: document.getElementById('thumb-slider'),
+    thumbKnob: document.getElementById('thumb-knob'),
+    thumbHint: document.getElementById('thumb-hint'),
+    toast: document.getElementById('toast'),
+    fx: document.getElementById('fx-layer'),
+    btnAwards: document.getElementById('btn-awards'),
+    awardsCount: document.getElementById('awards-count'),
+    btnTrack: document.getElementById('btn-track'),
+    trackLabel: document.getElementById('track-label'),
+    btnMusic: document.getElementById('btn-music'),
+    musicIcon: document.getElementById('music-icon'),
+    musicLabel: document.getElementById('music-label'),
+    stationModal: document.getElementById('station-modal'),
+    stationBody: document.getElementById('station-body'),
+    awardsModal: document.getElementById('awards-modal'),
+    dialogTitle: document.getElementById('awards-dialog-title'),
+    awardsSummary: document.getElementById('awards-summary'),
+    secret67Bar: document.getElementById('secret-67-bar'),
+    awardsList: document.getElementById('awards-list'),
+    btnCloseAwards: document.getElementById('btn-close-awards'),
+    btnDoneAwards: document.getElementById('btn-done-awards'),
+    btnReset: document.getElementById('btn-reset-progress')
+  };
+
+  function defaultState() {
+    return {
+      welcomeSeen: false,
+      hintSeen: false,
+      visitedStations: [],
+      roomCompleteCelebrated: false,
+      photoDate: null,
+      councilChoice: null,
+      appealId: null,
+      gameCompleted: false,
+      boxUnlocked: false,
+      bestTimeSec: 0,
+      letterOpen: false,
+      checkedGifts: [],
+      expandedGift: null,
+      pattedCats: [],
+      totalCatTaps: 0,
+      catQuoteIndex: [0, 0, 0],
+      treeShakes: 0,
+      bulbTaps: 0,
+      litBulbs: [],
+      secrets67: [],
+      achievements: []
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      return { ...defaultState(), ...JSON.parse(raw) };
+    } catch {
+      return defaultState();
+    }
+  }
+
+  const state = loadState();
+  let currentSheet = null;
+  let currentNear = null;
+  let toastTimer = null;
+  let delayedToastTimer = null;
+  let bubbleTimer = null;
+  let resetConfirmTimer = null;
+  let resetConfirmPending = false;
+  let userMovedOnce = false;
+
+  // Временное состояние живого мини-суда Кошачьего совета
+  let councilStep = 'q1'; // 'q1' | 'r1' | 'whisper' | 'q2' | 'r2' | 'decree'
+  let councilReply1 = null;
+  let councilReply2 = null;
+  let councilJustStamped = false;
+  let appealCase = null;
+  let courtCueTimers = [];
+  let juryTapIdx = 0;
+  let curtainTimers = [];
+  let curtainFinishCb = null;
+  let typeTimer = null;
+  let typeFullText = '';
+
+  function isInCouncilLocation() {
+    return Boolean(els.appShell && els.appShell.classList.contains('in-council'));
+  }
+
+  function isInBoxLocation() {
+    return Boolean(els.appShell && els.appShell.classList.contains('in-box'));
+  }
+
+  function clearCourtCues() {
+    courtCueTimers.forEach((id) => clearTimeout(id));
+    courtCueTimers = [];
+  }
+
+  function actorKeyByIdx(idx) {
+    return ['ryzhik', 'plombir', 'dymok'][idx] || 'plombir';
+  }
+
+  function clearCurtainTimers() {
+    curtainTimers.forEach((id) => clearTimeout(id));
+    curtainTimers = [];
+  }
+
+  function finishCurtainNow() {
+    clearCurtainTimers();
+    if (curtainFinishCb) {
+      const cb = curtainFinishCb;
+      curtainFinishCb = null;
+      cb();
+    }
+    if (els.sceneCurtain) {
+      els.sceneCurtain.classList.remove('visible');
+      curtainTimers.push(window.setTimeout(() => {
+        els.sceneCurtain.hidden = true;
+        els.sceneCurtain.className = 'scene-curtain quick-fade';
+    els.sceneCurtain.innerHTML = '';
+      }, 240));
+    }
+  }
+
+  function stopTypewriter() {
+    if (typeTimer) {
+      clearInterval(typeTimer);
+      typeTimer = null;
+    }
+  }
+
+  function finishTypewriterNow() {
+    stopTypewriter();
+    const el = document.getElementById('court-line');
+    if (el && typeFullText) {
+      el.textContent = typeFullText;
+      el.classList.remove('typing');
+    }
+  }
+
+  function startTypewriter(text, speakerIdx = 0) {
+    stopTypewriter();
+    typeFullText = text || '';
+    const el = document.getElementById('court-line');
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.textContent = typeFullText;
+      el.classList.remove('typing');
+      return;
+    }
+    el.textContent = '';
+    el.classList.add('typing');
+    let i = 0;
+    typeTimer = window.setInterval(() => {
+      i += 1;
+      el.textContent = typeFullText.slice(0, i);
+      if (i % 3 === 1 && typeFullText[i - 1] && typeFullText[i - 1] !== ' ') {
+        AudioFX.playTypeTick(speakerIdx);
+      }
+      if (i >= typeFullText.length) {
+        stopTypewriter();
+        el.classList.remove('typing');
+      }
+    }, 36);
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        welcomeSeen: state.welcomeSeen,
+        hintSeen: state.hintSeen,
+        visitedStations: state.visitedStations,
+        roomCompleteCelebrated: state.roomCompleteCelebrated,
+        photoDate: state.photoDate,
+        councilChoice: state.councilChoice,
+        appealId: state.appealId,
+        gameCompleted: state.gameCompleted,
+        boxUnlocked: state.boxUnlocked,
+        bestTimeSec: state.bestTimeSec,
+        letterOpen: state.letterOpen,
+        checkedGifts: state.checkedGifts,
+        pattedCats: state.pattedCats,
+        totalCatTaps: state.totalCatTaps,
+        treeShakes: state.treeShakes,
+        bulbTaps: state.bulbTaps,
+        litBulbs: state.litBulbs,
+        secrets67: state.secrets67,
+        achievements: state.achievements
+      }));
+    } catch {}
+  }
+
+  function waveGarland() {
+    const bulbs = Array.from(els.garland.querySelectorAll('.bulb-btn:not([inert])'));
+    bulbs.forEach((b, idx) => {
+      window.setTimeout(() => {
+        b.classList.add('lit');
+        window.setTimeout(() => b.classList.remove('lit'), 320);
+      }, idx * 70);
+    });
+  }
+
+  function markVisited(id) {
+    if (!state.visitedStations.includes(id)) {
+      state.visitedStations.push(id);
+      saveState();
+      world.setVisited(state.visitedStations);
+      renderWaypoints();
+
+      if (state.visitedStations.length >= C.world.stations.length && !state.roomCompleteCelebrated) {
+        state.roomCompleteCelebrated = true;
+        saveState();
+        els.visitedPill.classList.remove('pulse');
+        void els.visitedPill.offsetWidth;
+        els.visitedPill.classList.add('pulse');
+        waveGarland();
+        world.celebrateRoomComplete();
+        showToast(C.world.roomCompleteToast, 3400);
+      }
+    }
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    clearTimeout(delayedToastTimer);
+    els.toast.hidden = true;
+  }
+
+  function showToast(text, duration = 2900) {
+    clearTimeout(toastTimer);
+    els.toast.textContent = text;
+    els.toast.hidden = false;
+    els.toast.style.animation = 'none';
+    void els.toast.offsetWidth;
+    els.toast.style.animation = '';
+    toastTimer = window.setTimeout(() => {
+      els.toast.hidden = true;
+    }, duration);
+  }
+
+  els.toast.addEventListener('click', hideToast);
+
+  function unlockAchievement(id) {
+    if (state.achievements.includes(id)) return false;
+    state.achievements.push(id);
+    saveState();
+    updateHud();
+    if (currentSheet === 'finale') {
+      const count = els.stationBody.querySelector('.finale-summary b');
+      if (count) count.textContent = state.achievements.length + '/' + C.achievements.length;
+      if (state.achievements.length === C.achievements.length) els.stationBody.querySelector('.bonus-note').hidden = false;
+    }
+    const meta = C.achievements.find((a) => a.id === id);
+    if (meta) {
+      AudioFX.playAchievement();
+      const complete = state.achievements.length === C.achievements.length;
+      showToast(complete ? '8 из 8! В достижениях тебя ждёт записка.' :
+        `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`, complete ? 4400 : 3100);
+      els.btnAwards.classList.remove('pulse');
+      void els.btnAwards.offsetWidth;
+      els.btnAwards.classList.add('pulse');
+    }
+    return true;
+  }
+
+  function recordSecret67(key, toastText, x, y) {
+    if (!state.secrets67.includes(key)) {
+      state.secrets67.push(key);
+      saveState();
+    }
+    spawnSparkles(x || window.innerWidth / 2, y || window.innerHeight * 0.42, 14, true);
+    if (currentSheet === 'finale') {
+      const secrets = els.stationBody.querySelector('.finale-summary span:nth-child(2) b');
+      if (secrets) secrets.textContent = Math.min(3,state.secrets67.length) + '/3';
+    }
+    const unlocked = state.secrets67.length >= 3 && unlockAchievement('agent-67');
+    if (!unlocked && toastText) {
+      showToast(toastText, 3100);
+    } else if (toastText) {
+      clearTimeout(delayedToastTimer);
+      delayedToastTimer = window.setTimeout(() => showToast(toastText, 3000), 1600);
+    }
+  }
+
+  function updateHud() {
+    els.awardsCount.textContent = `${state.achievements.length}/${C.achievements.length}`;
+    const playing = !AudioFX.isMuted();
+    effectsBtn.setAttribute('aria-pressed', String(AudioFX.hasEffects()));
+    const track = AudioFX.getTrack();
+    els.btnMusic.setAttribute('aria-pressed', String(playing));
+    els.musicIcon.innerHTML = playing ? ICONS.musicOn : ICONS.musicOff;
+    els.musicLabel.textContent = 'Музыка';
+    els.trackLabel.textContent = track === 'vivaldi' ? C.ui.musicVivaldi : C.ui.musicFestive;
+    els.btnTrack.classList.toggle('is-vivaldi', track === 'vivaldi');
+  }
+
+  /* ========================================================================
+     Искры, салют, гирлянда и снег
+     ======================================================================== */
+
+  function spawnSparkles(x, y, count = 12, include67 = false) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colors = ['#62be9c', '#8bd3f6', '#f39291', '#459f7d', '#ffd27a'];
+    for (let i = 0; i < count; i += 1) {
+      const node = document.createElement('span');
+      node.className = 'fx-particle';
+      if (include67 && i === 0) {
+        node.textContent = C.meta.secretNumber;
+        node.style.fontFamily = 'var(--font-display)';
+        node.style.fontWeight = '800';
+        node.style.fontSize = '18px';
+        node.style.color = '#a82e4f';
+      } else {
+        const size = 6 + Math.random() * 8;
+        node.style.width = `${size}px`;
+        node.style.height = `${size}px`;
+        node.style.borderRadius = i % 2 === 0 ? '50%' : '2px 50% 2px 50%';
+        node.style.background = colors[i % colors.length];
+      }
+      node.style.left = `${x}px`;
+      node.style.top = `${y}px`;
+      els.fx.appendChild(node);
+
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const dist = 42 + Math.random() * 94;
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist - 24;
+      const rot = (Math.random() - 0.5) * 260;
+
+      node.animate(
+        [
+          { transform: 'translate(-50%, -50%) scale(0.5) rotate(0deg)', opacity: 1 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.1) rotate(${rot}deg)`, opacity: 0 }
+        ],
+        { duration: 760 + Math.random() * 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      ).onfinish = () => node.remove();
+    }
+  }
+
+  function launchCelebration() {
+    AudioFX.playCelebration();
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    spawnSparkles(w * 0.5, h * 0.42, 26, false);
+    window.setTimeout(() => spawnSparkles(w * 0.28, h * 0.36, 16, false), 140);
+    window.setTimeout(() => spawnSparkles(w * 0.72, h * 0.36, 16, false), 260);
+  }
+
+  function buildGarland() {
+    // Bulb centers measured on the same 782 × 440 tile as the painted room.
+    const bulbs = [[6,44],[24,55],[42,60],[61,60],[81,59],[98,54],[117,44],[138,44],[155,53],[172,59],[192,60],[212,59],[230,53],[249,44],[269,44],[287,53],[305,59],[325,60],[344,59],[362,53],[380,45],[401,45],[420,54],[438,59],[457,61],[476,59],[494,54],[513,44],[534,44],[552,53],[570,59],[589,61],[608,58],[628,54],[645,44],[664,44],[683,54],[701,59],[720,61],[740,58],[757,53],[775,43]];
+    bulbs.push(...bulbs.slice().reverse().map(([x,y]) => [1564-x,y]).filter(([x]) => x < 1140));
+    els.garland.innerHTML = bulbs.map(([x,y],i) => `
+      <button type="button" class="bulb-btn" data-bulb="${i}" data-tone="${i%2 ? 'rose' : 'gold'}"
+        style="left:${x}px;top:${y}px;animation-delay:-${(i*0.83).toFixed(2)}s" aria-label="Зажечь огонек ${i+1}">
+        <span class="bulb-glass"></span>
+      </button>`).join('');
+  }
+
+  els.garland.addEventListener('click', (e) => {
+    const btn = e.target.closest('.bulb-btn');
+    if (!btn) return;
+    const idx = Number(btn.dataset.bulb);
+    const rect = btn.getBoundingClientRect();
+
+    btn.classList.add('lit');
+    window.setTimeout(() => btn.classList.remove('lit'), 520);
+
+    AudioFX.playBulb(idx);
+    spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 7, false);
+
+    state.bulbTaps += 1;
+    if (!state.litBulbs.includes(idx)) state.litBulbs.push(idx);
+    saveState();
+
+    if (state.litBulbs.length >= 5) unlockAchievement('garland');
+    if (state.bulbTaps === 6) {
+      showToast(C.surprises.sixTapsWhisper, 2400);
+    } else if (state.bulbTaps === 7) {
+      recordSecret67('garland', C.surprises.garlandSecret67, rect.left + rect.width / 2, rect.bottom + 10);
+    }
+  });
+
+  function initSnow() {
+    const canvas = els.snowCanvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let width = 0;
+    let height = 0;
+    let flakes = [];
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const count = width < 640 ? 40 : 72;
+      flakes = Array.from({ length: count }, () => {
+        const layer = Math.random();
+        return {
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 1.4 + layer * 2.9,
+          speedY: 0.28 + layer * 0.72,
+          drift: 0.35 + layer * 0.6,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.32 + layer * 0.5
+        };
+      });
+    }
+
+    function frame(now) {
+      ctx.clearRect(0, 0, width, height);
+      const t = now * 0.0009;
+      for (let i = 0; i < flakes.length; i += 1) {
+        const f = flakes[i];
+        if (!reduced) {
+          f.y += f.speedY;
+          f.x += Math.sin(t + f.phase) * f.drift;
+          if (f.y > height + 10) { f.y = -10; f.x = Math.random() * width; }
+          if (f.x > width + 10) f.x = -10;
+          if (f.x < -10) f.x = width + 10;
+        }
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha.toFixed(2)})`;
+        ctx.fill();
+      }
+      if (!reduced) requestAnimationFrame(frame);
+    }
+
+    resize();
+    window.addEventListener('resize', () => { resize(); buildGarland(); if (reduced) frame(0); });
+    requestAnimationFrame(frame);
+  }
+
+  /* ========================================================================
+     Кликабельные котики на фотографиях внутри карточек
+     ======================================================================== */
+
+  function renderCatPhoto(sceneKey, imgSrc, imgAlt, caption) {
+    const showHint = state.totalCatTaps === 0;
+    return `
+      <figure class="photo-card" data-cat-scene="${sceneKey}">
+        <div class="photo-frame">
+          <img src="${imgSrc}" alt="${imgAlt}" decoding="async">
+          <div class="cat-hotspots">
+            ${C.cats.map((cat, idx) => `
+              <button type="button" class="cat-hit" data-cat-index="${idx}"
+                aria-label="Погладить котёнка: ${cat.name} (${cat.role})">
+                ${sceneKey === 'intro' ? `<span class="kitten-name ${state.pattedCats.includes(cat.id) ? 'petted' : ''}">${cat.name}</span>` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <figcaption class="photo-bar">
+          <span class="photo-caption-pill">${caption}</span>
+          <span class="photo-tap-hint">${showHint ? 'Нажми на котика' : `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`}</span>
+        </figcaption>
+      </figure>
+    `;
+  }
+
+  function handleCatTap(btn, sceneKey, event) {
+    const idx = Number(btn.dataset.catIndex);
+    const cat = C.cats[idx];
+    if (!cat) return;
+    btn.querySelector('.kitten-name')?.classList.add('petted');
+    const wrap = btn.closest('.photo-card');
+    const quotes = cat.quotes[sceneKey] || cat.quotes.intro;
+    const line = quotes[state.catQuoteIndex[idx] % quotes.length];
+    state.catQuoteIndex[idx] += 1;
+    state.totalCatTaps += 1;
+    if (!state.pattedCats.includes(cat.id)) state.pattedCats.push(cat.id);
+    saveState();
+
+    const hintEl = wrap.querySelector('.photo-tap-hint');
+    if (hintEl) hintEl.textContent = `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`;
+
+    wrap.classList.remove('hop');
+    void wrap.offsetWidth;
+    wrap.classList.add('hop');
+    AudioFX.playPurr(idx);
+
+    const rect = btn.getBoundingClientRect();
+    const cx = event.clientX || (rect.left + rect.width / 2);
+    const cy = event.clientY || (rect.top + rect.height * 0.45);
+    spawnSparkles(cx, cy, 8, false);
+
+    clearTimeout(bubbleTimer);
+    wrap.querySelectorAll('.cat-bubble').forEach((b) => b.remove());
+    wrap.classList.add('has-bubble');
+
+    const bubble = document.createElement('div');
+    bubble.className = 'cat-bubble';
+    bubble.innerHTML = `<strong>${cat.name}:</strong>${line}`;
+    bubble.style.setProperty('--tail-x', `${[19, 50, 81][idx] || 50}%`);
+    wrap.appendChild(bubble);
+    bubbleTimer = window.setTimeout(() => {
+      bubble.remove();
+      wrap.classList.remove('has-bubble');
+    }, 3400);
+
+    if (state.pattedCats.length === C.cats.length) unlockAchievement('all-cats');
+    if (state.totalCatTaps === 6) {
+      showToast(C.surprises.sixTapsWhisper, 2500);
+    } else if (state.totalCatTaps === 7) {
+      recordSecret67('taps', C.surprises.sevenTapsBurst, cx, cy);
+    }
+  }
+
+  /* ========================================================================
+     Карта комнаты (5 чипов с галочками ✓) и контекстная кнопка действия
+     ======================================================================== */
+
+  function getStoryState() {
+    if (!state.councilChoice) {
+      return { stage: 1, quest: 'cats', locked: ['box', 'letter', 'finale'], goalLabel: C.story.goals.cats };
+    }
+    if (!state.gameCompleted && !state.boxUnlocked) {
+      return { stage: 2, quest: 'box', locked: ['letter', 'finale'], goalLabel: C.story.goals.box };
+    }
+    if (!state.letterOpen) {
+      return { stage: 3, quest: 'letter', locked: ['finale'], goalLabel: C.story.goals.letter };
+    }
+    if (!state.visitedStations.includes('finale')) {
+      return { stage: 4, quest: 'finale', locked: [], goalLabel: C.story.goals.finale };
+    }
+    return { stage: 5, quest: null, locked: [], goalLabel: C.story.goals.done };
+  }
+
+  function showFirstHint() {
+    if (state.councilChoice || userMovedOnce || state.hintSeen) return;
+    els.worldHint.hidden = false;
+    state.hintSeen = true;
+    saveState();
+    window.setTimeout(() => { els.worldHint.hidden = true; }, 5500);
+  }
+
+  function syncStoryState() {
+    const story = getStoryState();
+    const boxDone = state.gameCompleted || state.boxUnlocked;
+    const coolLights = Boolean(state.treeShakes % 2);
+    els.garland.classList.toggle('frost-lights', coolLights);
+    world.setStoryState({
+      winter: state.letterOpen, coolLights,
+      locked: story.locked,
+      quest: story.quest,
+      actionOverrides: {
+        box: boxDone ? 'Открыть опись' : 'Собрать подарки',
+        cats: state.councilChoice ? 'Зал суда' : 'К котам'
+      }
+    });
+    renderWaypoints();
+    updateActionButton(currentNear);
+  }
+
+  const waypointArt = {
+    cats: 'court/judge-plombir-happy', tree: 'room/station-tree', box: 'room/station-box',
+    letter: 'room/station-dresser', finale: 'room/station-finale',
+    'court-bench': 'court/judge-plombir', 'court-jury': 'court/jury-cat-2',
+    'gift-sweets': 'game/item-pocky', 'gift-redbull': 'game/item-redbull',
+    'gift-cats': 'game/item-plushcat', 'gift-onepiece': 'game/item-onepiece'
+  };
+
+  function showMap(open) {
+    if (open) Keepsakes.dismiss();
+    els.appShell.classList.toggle('map-open', open);
+    for (const btn of [els.roomHeader, placeBtn]) btn.setAttribute('aria-expanded', String(open));
+    if (open) els.worldHint.hidden = true;
+  }
+  placeBtn.innerHTML = els.roomHeader.querySelector('svg').outerHTML + '<span>Карта</span>';
+  for (const btn of [els.roomHeader, placeBtn]) {
+    btn.addEventListener('click', () => showMap(!els.appShell.classList.contains('map-open')));
+  }
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#waypoints,#room-header,#place-name')) showMap(false);
+  }, true);
+
+  function renderWaypoints() {
+    const story = getStoryState();
+    els.roomTitle.textContent = story.goalLabel;
+    els.visitedPill.setAttribute('aria-valuenow', story.stage - 1);
+    Array.from(els.visitedPill.children).forEach((bar, i) => {
+      bar.className = i < story.stage - 1 ? 'done' : i === story.stage - 1 ? 'current' : '';
+    });
+    els.visitedPill.classList.toggle('complete', story.stage >= 5);
+
+    const court = isInCouncilLocation();
+    const box = isInBoxLocation();
+    const list = court ? C.world.courtStations : box ? C.world.boxStations : C.world.stations;
+    if (box) els.boxStatusPill.textContent = state.gameCompleted || state.boxUnlocked
+      ? `Осмотрено ${state.checkedGifts.length}/${C.inventory.items.length}` : 'Собери 67';
+    placeBtn.querySelector('span').textContent = box ? `${state.checkedGifts.length}/${C.inventory.items.length}` : 'Карта';
+    els.waypoints.style.setProperty('--count', list.length);
+    const prevFocus = document.activeElement?.dataset.wp;
+    els.waypoints.innerHTML = list.map(st => {
+      const near = currentNear === st.id;
+      const locked = story.locked.includes(st.id);
+      const quest = story.quest === st.id;
+      const visited = box ? state.checkedGifts.includes(st.id.slice(5)) : state.visitedStations.includes(st.id);
+      const cls = ['wp-btn', near && 'near', quest && 'quest', locked && 'locked', visited && 'visited'].filter(Boolean).join(' ');
+      const art = waypointArt[st.id];
+      const badge = locked ? '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
+        : quest ? ICONS.star67 : visited ? ICONS.check : '';
+      return `<button type="button" class="${cls}" data-wp="${st.id}" aria-current="${near ? 'location' : 'false'}" aria-label="${st.shortLabel}${locked ? ', закрыто' : quest ? ', цель' : ''}">
+        ${art ? `<img alt="" src="assets/${art}.png">` : ICONS.arrowRight}
+        <span>${st.shortLabel}</span>${badge ? `<i aria-hidden="true">${badge}</i>` : ''}
+      </button>`;
+    }).join('');
+    if (prevFocus) els.waypoints.querySelector(`[data-wp="${prevFocus}"]`)?.focus({ preventScroll: true });
+  }
+
+  function updateActionButton(stationId) {
+    currentNear = stationId;
+    renderWaypoints();
+    if (!stationId) {
+      els.btnAction.dataset.mode = 'jump';
+      els.btnAction.classList.remove('ready');
+      els.btnActionIcon.innerHTML = ICONS.spark;
+      els.btnActionLabel.textContent = C.ui.jumpBtn;
+      return;
+    }
+    const list = isInCouncilLocation()
+      ? (C.world.courtStations || [])
+      : isInBoxLocation()
+        ? (C.world.boxStations || [])
+        : C.world.stations;
+    const meta = list.find((s) => s.id === stationId);
+    const story = getStoryState();
+    const isLocked = !isInCouncilLocation() && !isInBoxLocation() && story.locked.includes(stationId);
+    let label = meta ? meta.actionLabel : C.ui.jumpBtn;
+    if (isLocked) {
+      label = 'Пока закрыто';
+    } else if (stationId === 'court-jury') {
+      label = 'Погладить';
+    } else if (stationId === 'court-bench' && state.councilChoice) {
+      label = 'Вердикт';
+    } else if (stationId.startsWith('gift-') && !(state.gameCompleted || state.boxUnlocked)) {
+      label = 'Собрать 67';
+    } else if (stationId.startsWith('gift-')) {
+      label = 'Осмотреть';
+    } else if (stationId === 'letter') {
+      label = state.letterOpen ? 'Перечитать' : 'Открыть';
+    } else if (stationId === 'box') {
+      label = (state.gameCompleted || state.boxUnlocked) ? 'К подаркам' : 'К коробке';
+    } else if (stationId === 'cats' && state.councilChoice) {
+      label = 'Зал суда';
+    }
+    els.btnAction.dataset.mode = stationId;
+    els.btnAction.classList.toggle('ready', !isLocked);
+    els.btnActionIcon.innerHTML = (['court-bench','court-jury'].includes(stationId) ? ICONS.paw : STATION_ICONS[stationId]) || ((stationId === 'court-door' || stationId === 'box-door') ? ICONS.arrowRight : ICONS.box);
+    els.btnActionLabel.textContent = label;
+  }
+
+  /* ========================================================================
+     Кастомные всплывающие карточки станций (ПОД #fx-layer и #toast!)
+     ======================================================================== */
+
+  function syncModalShellState() {
+    Keepsakes.dismiss();
+    showMap(false);
+    const anyOpen = !els.stationModal.hidden || !els.awardsModal.hidden || !settings.hidden;
+    for (const el of els.appShell.querySelectorAll('.top-chrome, .garland, .world-stage')) el.inert = anyOpen;
+    if (els.appShell) els.appShell.classList.toggle('modal-open', anyOpen);
+  }
+
+  function closeStationSheet(goToSofa = false) {
+    const hug = currentSheet === 'letter' && state.letterOpen;
+    stopTypewriter();
+    currentSheet = null;
+    els.stationModal.hidden = true;
+    syncModalShellState();
+    world.setPaused(false);
+    if (hug) world.hugLetter(goToSofa === true);
+  }
+
+  /* ========================================================================
+     Отдельная ХОДЯЧАЯ локация: Американский зал Верховного суда (живой Canvas!)
+     ======================================================================== */
+
+  function syncCourtUiMode(dialogOpen, locked) {
+    showMap(false);
+    els.worldStage.classList.toggle('court-dialog-open', dialogOpen);
+    els.courtDock.hidden = !dialogOpen;
+    els.waypoints.hidden = dialogOpen || locked;
+    els.controlsExplore.hidden = dialogOpen || locked;
+    if (els.courtStatusPill) els.courtStatusPill.hidden = !locked;
+    world.setCourtDialogOpen(dialogOpen);
+  }
+
+  function openCourtDialog(step) {
+    clearCourtCues();
+    councilStep = step;
+    syncCourtUiMode(true, step !== 'decree');
+    renderCourtDock();
+  }
+
+  function closeCourtDialog() {
+    clearCourtCues();
+    stopTypewriter();
+    world.setCourtWhispering(false);
+    world.setCourtTalking(null);
+    world.setCourtLocked(false);
+    world.clearCourtBubbles();
+    syncCourtUiMode(false, false);
+    renderWaypoints();
+    updateActionButton(world.getNearestStation());
+  }
+
+  function showCouncilSceneNow() {
+    els.roomHeader.hidden = true;
+    els.courtHeader.hidden = false;
+    els.worldHint.hidden = true;
+    if (els.appShell) els.appShell.classList.add('in-council');
+
+    appealCase = null;
+    councilJustStamped = false;
+
+    if (!state.councilChoice) {
+      // Первый визит: Аня заблокирована, сама заходит за столик подсудимой — и начинается суд!
+      syncCourtUiMode(false, true);
+      world.enterLocation('court', {
+        walkIn: true,
+        onWalkInDone: () => {
+          world.triggerGavelSlam(false);
+          courtCueTimers.push(window.setTimeout(() => {
+            openCourtDialog('q1');
+          }, 360));
+        }
+      });
+    } else {
+      // Повторный визит: свободная прогулка по залу суда (можно гладить судей, присяжных или открыть бланк!)
+      syncCourtUiMode(false, false);
+      world.enterLocation('court', { walkIn: false, locked: false, spawnX: 391 });
+    }
+    renderWaypoints();
+    updateActionButton(world.getNearestStation());
+  }
+
+  function enterCouncilLocation() {
+    if (!els.stationModal.hidden) closeStationSheet();
+    clearCurtainTimers();
+    clearCourtCues();
+    world.setPaused(true);
+    world.clearBubble();
+    hideToast();
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !els.sceneCurtain) {
+      showCouncilSceneNow();
+      AudioFX.playGavel();
+      return;
+    }
+
+    els.sceneCurtain.className = 'scene-curtain theme-court';
+    els.sceneCurtain.innerHTML = `
+      <div class="hearing-stage" aria-hidden="true">
+        <div class="hearing-bench">
+          <img class="hearing-judge" src="assets/court/judge-ryzhik.png" alt="">
+          <img class="hearing-judge" src="assets/court/judge-plombir.png" alt="">
+          <img class="hearing-judge" src="assets/court/judge-dymok.png" alt="">
+          <img class="hearing-block" src="assets/court/court-block.png" alt="">
+          <img class="hearing-hammer" src="assets/court/court-gavel.png" alt="">
+        </div>
+      </div>
+      <div class="hearing-standard">
+        <span>Дело № ${C.meta.secretNumber}</span>
+        <h2>${C.council.curtainTitle}</h2>
+      </div>
+      <button type="button" class="hearing-skip">Пропустить <img src="assets/ui/arrow.svg" alt=""></button>
+    `;
+    els.sceneCurtain.hidden = false;
+    requestAnimationFrame(() => { if (curtainFinishCb) els.sceneCurtain.classList.add('visible'); });
+
+    curtainFinishCb = () => {
+      showCouncilSceneNow();
+    };
+
+    curtainTimers.push(window.setTimeout(() => {
+      AudioFX.playGavel();
+      try { navigator.vibrate?.(18); } catch {}
+    }, 460));
+
+    // Открываем живой ходячий Зал суда!
+    curtainTimers.push(window.setTimeout(() => {
+      finishCurtainNow();
+    }, 1750));
+  }
+
+  function leaveCouncilLocation() {
+    clearCurtainTimers();
+    clearCourtCues();
+    curtainFinishCb = null;
+    stopTypewriter();
+
+    const doReturn = () => {
+      world.setCourtWhispering(false);
+      world.setCourtTalking(null);
+      world.setCourtDialogOpen(false);
+      world.setBoxDialogOpen(false);
+      els.worldStage.classList.remove('court-dialog-open');
+      els.courtDock.hidden = true;
+      els.courtHeader.hidden = true;
+      els.boxHeader.hidden = true;
+      els.roomHeader.hidden = false;
+      els.waypoints.hidden = false;
+      els.controlsExplore.hidden = false;
+      if (els.appShell) {
+        els.appShell.classList.remove('in-council');
+        els.appShell.classList.remove('in-box');
+      }
+
+      world.enterLocation('home');
+      syncStoryState();
+      updateActionButton(world.getNearestStation());
+
+    };
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !els.sceneCurtain) {
+      doReturn();
+      return;
+    }
+
+    els.sceneCurtain.className = 'scene-curtain quick-fade';
+    els.sceneCurtain.innerHTML = '';
+    els.sceneCurtain.hidden = false;
+    requestAnimationFrame(() => els.sceneCurtain.classList.add('visible'));
+    curtainTimers.push(window.setTimeout(() => {
+      doReturn();
+      els.sceneCurtain.classList.remove('visible');
+      curtainTimers.push(window.setTimeout(() => {
+        els.sceneCurtain.hidden = true;
+      }, 240));
+    }, 210));
+  }
+
+  /* ========================================================================
+     Отдельная ХОДЯЧАЯ локация №2: «Внутри розовой коробки» (4 стенда + игра 67!)
+     ======================================================================== */
+
+  function syncBoxHudMode(hudOpen) {
+    showMap(false);
+    els.worldStage.classList.toggle('court-dialog-open', hudOpen);
+    els.courtDock.hidden = !hudOpen;
+    els.courtDock.classList.remove('is-decree');
+    els.waypoints.hidden = hudOpen;
+    els.controlsExplore.hidden = hudOpen;
+    world.setBoxDialogOpen(hudOpen);
+  }
+
+  function closeBoxHud() {
+    syncBoxHudMode(false);
+    renderWaypoints();
+    updateActionButton(world.getNearestStation());
+  }
+
+  function openBoxIntroHud() {
+    syncBoxHudMode(true);
+    els.courtDock.classList.remove('is-decree');
+    els.courtDock.innerHTML = `
+      <div class="parcel how-catch">
+        <h3>Коты рассыпали подарки!</h3>
+        <p>Набери 67 очков, чтобы собрать коробку.</p>
+        <div class="guide-items">
+          <div><div class="samples"><img src="assets/game/item-pocky.png" alt="Pocky"><img src="assets/game/item-plushcat.png" alt="Котик"><img src="assets/game/item-sushi.png" alt="Мармелад"></div>
+            <strong>${ICONS.check} Лови</strong></div>
+          <div><div class="samples"><img src="assets/game/item-bowl.png" alt="Миска"></div>
+            <strong>${ICONS.close} Пропускай</strong></div>
+        </div>
+        <button class="pixel-main" data-court-action="box-start-game">Начать игру <img src="assets/ui/arrow.svg" alt=""></button>
+        <button class="parcel-skip" data-court-action="box-skip-reveal">Пусть коты соберут сами</button>
+      </div>`;
+  }
+
+  function openBoxGiftHud(giftId) {
+    const item = C.inventory.items.find((g) => g.id === giftId);
+    if (!item) return;
+    if (!state.checkedGifts.includes(giftId)) {
+      state.checkedGifts.push(giftId);
+      saveState();
+    }
+    world.setBoxState({ revealed: true, checked: state.checkedGifts });
+    world.triggerBoxGiftFx(giftId);
+    world.setPlayerEmotion('happy', 3.4);
+
+    if (item.effect === 'fizz') AudioFX.playFizz();
+    else if (item.effect === 'paws') AudioFX.playPurr(1);
+    else if (item.effect === 'compass') AudioFX.playKatana();
+    else AudioFX.playStamp();
+
+    if (state.checkedGifts.length >= C.inventory.items.length) {
+      unlockAchievement('all-gifts');
+    }
+    renderWaypoints();
+
+    const compassFound = state.secrets67.includes('compass');
+    const showToLetter = !state.letterOpen && (state.gameCompleted || state.boxUnlocked);
+    const next = C.inventory.items.find(g => !state.checkedGifts.includes(g.id));
+
+    syncBoxHudMode(true);
+    els.courtDock.classList.remove('is-decree');
+    els.courtDock.innerHTML = `
+      <div class="parcel inspection">
+        <button class="parcel-close" aria-label="Закрыть и гулять дальше" data-court-action="box-close-hud">${ICONS.close}</button>
+        <h3>${item.title}</h3>
+        <div class="gift-list" aria-label="Все подарки">${C.inventory.items.map((gift,i) => `
+          <button data-court-action="inspect-gift" data-item="${gift.id}" aria-label="${gift.title}" aria-pressed="${gift.id === giftId}">
+            <img src="assets/${waypointArt['gift-'+gift.id]}.png" alt="">
+            ${state.checkedGifts.includes(gift.id) ? ICONS.check : ''}
+          </button>`).join('')}</div>
+        <p>${item.note}</p>
+        ${item.secretCode ? `<button class="secret-coord-btn ${compassFound ? 'found' : ''}" data-court-action="box-compass-67">${C.inventory.compassPrefix} ${item.secretCode}</button>` : ''}
+        ${next ? `<button class="pixel-main" data-court-action="inspect-gift" data-item="${next.id}">Следующий подарок <img src="assets/ui/arrow.svg" alt=""></button>` : ''}
+        <button class="${next ? 'parcel-skip' : 'pixel-main'}" data-court-action="${showToLetter ? 'box-to-letter' : 'box-leave'}">
+          ${showToLetter ? ICONS.mail + ' К письму' : 'Домой'}
+        </button>
+      </div>`;
+    els.courtDock.scrollTop = 0;
+  }
+
+  function showBoxSceneNow() {
+    els.roomHeader.hidden = true;
+    els.courtHeader.hidden = true;
+    els.boxHeader.hidden = false;
+    els.worldHint.hidden = true;
+    if (els.appShell) {
+      els.appShell.classList.remove('in-council');
+      els.appShell.classList.add('in-box');
+    }
+
+    const revealed = Boolean(state.gameCompleted || state.boxUnlocked);
+    world.setBoxState({ revealed, checked: state.checkedGifts });
+    world.enterLocation('box', { spawnX: revealed ? 270 : 404 });
+
+    if (!revealed) {
+      openBoxIntroHud();
+    } else {
+      syncBoxHudMode(false);
+    }
+    renderWaypoints();
+    updateActionButton(world.getNearestStation());
+  }
+
+  function enterBoxLocation() {
+    if (!els.stationModal.hidden) closeStationSheet();
+    clearCurtainTimers();
+    clearCourtCues();
+    world.setPaused(true);
+    world.clearBubble();
+    hideToast();
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !els.sceneCurtain) {
+      showBoxSceneNow();
+      return;
+    }
+
+    els.sceneCurtain.className = 'scene-curtain theme-box';
+    els.sceneCurtain.innerHTML = `
+      <div class="parcel-picture" aria-hidden="true">
+        <img src="assets/room/parcel-opening.png" alt="">
+        <div class="parcel-light"></div>
+        ${[[43,58],[53,57],[59,55],[36,53],[49,61],[68,56],[30,60],[56,58]].map(([x,y],i)=>
+          `<i style="left:${x}%;top:${y}%;animation-delay:${i*115}ms"></i>`).join('')}
+      </div>
+      <div class="hearing-standard parcel-standard">
+        <span>Для Ани</span>
+        <h2>${C.inventory.curtainTitle} № ${C.meta.secretNumber}</h2>
+      </div>
+      <button type="button" class="hearing-skip">Пропустить <img src="assets/ui/arrow.svg" alt=""></button>
+    `;
+    els.sceneCurtain.hidden = false;
+    curtainFinishCb = showBoxSceneNow;
+    requestAnimationFrame(() => {
+      if (curtainFinishCb === showBoxSceneNow) els.sceneCurtain.classList.add('visible');
+    });
+    AudioFX.playPaper();
+    for (const [tone,delay] of [[2,300],[4,480],[6,700]]) {
+      curtainTimers.push(window.setTimeout(() => AudioFX.playBulb(tone), delay));
+    }
+    curtainTimers.push(window.setTimeout(finishCurtainNow, 1850));
+  }
+
+  function leaveBoxLocation(walkToLetter = false) {
+    clearCurtainTimers();
+    clearCourtCues();
+    curtainFinishCb = null;
+
+    const doReturn = () => {
+      world.setBoxDialogOpen(false);
+      els.worldStage.classList.remove('court-dialog-open');
+      els.courtDock.hidden = true;
+      els.boxHeader.hidden = true;
+      els.roomHeader.hidden = false;
+      els.waypoints.hidden = false;
+      els.controlsExplore.hidden = false;
+      if (els.appShell) els.appShell.classList.remove('in-box');
+
+      world.enterLocation('home', { spawnX: walkToLetter ? 620 : 540 });
+      syncStoryState();
+      updateActionButton(world.getNearestStation());
+      if (walkToLetter) {
+        world.walkToStation('letter', false);
+      }
+    };
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || !els.sceneCurtain) {
+      doReturn();
+      return;
+    }
+
+    els.sceneCurtain.className = 'scene-curtain quick-fade';
+    els.sceneCurtain.innerHTML = '';
+    els.sceneCurtain.hidden = false;
+    requestAnimationFrame(() => els.sceneCurtain.classList.add('visible'));
+    curtainTimers.push(window.setTimeout(() => {
+      doReturn();
+      els.sceneCurtain.classList.remove('visible');
+      curtainTimers.push(window.setTimeout(() => {
+        els.sceneCurtain.hidden = true;
+      }, 240));
+    }, 210));
+  }
+
+  function handleCourtPetJudge(catIdx, clientX, clientY) {
+    const cat = C.cats[catIdx];
+    if (!cat) return;
+    if (!state.pattedCats.includes(cat.id)) state.pattedCats.push(cat.id);
+    state.totalCatTaps += 1;
+    const quotes = cat.quotes.council || cat.quotes.intro;
+    const qIdx = state.catQuoteIndex[catIdx] % quotes.length;
+    state.catQuoteIndex[catIdx] += 1;
+    saveState();
+
+    AudioFX.playPurr(catIdx);
+    if (els.courtDock.hidden) world.addCourtBubble(actorKeyByIdx(catIdx), quotes[qIdx], { duration: 4.8, speaker: cat.name });
+    world.setCourtTalking(catIdx, 1.3);
+    world.setPlayerEmotion('happy', 2.2);
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch {}
+
+    if (state.pattedCats.length >= C.cats.length) {
+      unlockAchievement('all-cats');
+    }
+    if (state.totalCatTaps === 6) {
+      showToast(C.surprises.sixTapsWhisper, 2400);
+    } else if (state.totalCatTaps === 7) {
+      recordSecret67('cats', C.surprises.sevenTapsBurst, clientX, clientY);
+    }
+  }
+
+  function handleCourtPetJury() {
+    const quips = C.world.juryQuips || ['Мур-мур... точно милашка!'];
+    const line = quips[juryTapIdx % quips.length];
+    juryTapIdx += 1;
+    world.addCourtBubble('jury', line, { duration: 4.8, speaker: 'Присяжные' });
+    world.setPlayerEmotion('happy', 2.2);
+  }
+
+  const replyArt = {
+    pass: 'game/mini-anya-blush.png', lawyer: 'game/item-redbull.png', objection: 'ui/lens.svg',
+    snacks: 'game/item-sushi.png', supreme: 'court/judge-dymok.png', code67: 'ui/heart.svg',
+    count:'court/judge-ryzhik.png', witness:'ui/letter.svg', claim:'court/court-gavel.png',
+    paws:'ui/lens.svg', vote:'court/judge-plombir-happy.png', read:'ui/blue-heart.svg',
+    seal:'wax-seal.png', hug:'game/item-plushcat.png', judge:'ui/heart.svg'
+  };
+  function replyButtons(choices, action) {
+    return choices.map(ch => `
+      <button type="button" class="court-choice-btn" data-court-action="${action}" data-choice="${ch.id}">
+        <span class="reply-art"><img src="assets/${replyArt[ch.id]}" alt=""></span>
+        <span>${ch.label}</span><img class="reply-arrow" src="assets/ui/arrow.svg" alt="">
+      </button>`).join('');
+  }
+
+  function renderCourtDock() {
+    stopTypewriter();
+    clearCourtCues();
+    const stampFound = state.secrets67.includes('protocol');
+    const ruling = C.council.appeals.flatMap(item => item.answers).find(item => item.id === state.appealId);
+    const savedClause = C.council.beat2Choices.find((c) => c.id === state.councilChoice);
+    let html = '';
+    let typeTarget = null;
+
+    if (['appeal','hearing','ruling'].includes(councilStep)) {
+      const result = councilStep === 'ruling';
+      const item = result ? ruling : appealCase;
+      const lead = item?.actor ?? 1;
+      const other = lead === 0 ? 2 : 0;
+      world.setCourtWhispering(false);
+      world.setCourtLocked(false);
+      world.clearCourtBubbles();
+      world.setPlayerEmotion(result ? 'happy' : 'surprised', 3);
+      world.setCourtTalking(lead, 1.4);
+      world.addCourtBubble(actorKeyByIdx(lead), item?.line || 'Что обжалуем, Аня?', {sticky:true,speaker:C.cats[lead].name});
+      courtCueTimers.push(window.setTimeout(() => {
+        world.addCourtBubble(actorKeyByIdx(other),item?.aside || 'Только давайте без улик…',{sticky:true,speaker:C.cats[other].name});
+        world.setCourtTalking(other,1.3);
+      }, 720));
+      if (result) {
+        typeTarget = {text:ruling.reply, idx:lead};
+        html = `
+          <div class="court-box" data-court-action="skip-type">
+            <div class="court-top"><span class="court-speaker">${C.cats[lead].name}</span><span class="ruling-sign">${ruling.stamp}</span></div>
+            <p id="court-line" class="court-line">${ruling.reply}</p>
+            <button class="court-next-btn" data-court-action="appeal-finish">Получить решение</button>
+          </div>`;
+      } else {
+        html = `
+          <div class="court-box court-choices-only">
+            <div class="court-top">
+              <span class="court-speaker">${item ? 'Твоё требование' : 'Апелляция № 67'}</span>
+              <button class="stamp-btn" data-court-action="appeal-back">← ${item ? 'Назад' : 'К решению'}</button>
+            </div>
+            <div class="court-choices">${replyButtons(item ? item.answers : C.council.appeals, item ? 'appeal-answer' : 'appeal-case')}</div>
+          </div>`;
+      }
+    } else if (councilStep === 'q1') {
+      world.setCourtWhispering(false);
+      world.setCourtLocked(true);
+      world.setPlayerEmotion('neutral', 0);
+      world.clearCourtBubbles();
+      world.setCourtTalking(1, 2.0);
+      world.addCourtBubble('plombir', C.council.openTopBubble, { sticky: true, speaker: 'Пломбир' });
+      courtCueTimers.push(window.setTimeout(() => {
+        if (councilStep !== 'q1' || !isInCouncilLocation()) return;
+        world.addCourtBubble(C.council.openSideComment.actor, C.council.openSideComment.text, {
+          sticky: true,
+          speaker: C.council.openSideComment.speaker
+        });
+        world.setCourtTalking(0, 1.4);
+      }, 800));
+
+      html = `
+        <div class="court-box court-choices-only">
+          <div class="court-top">
+            <span class="court-speaker">${C.council.openSpeaker}</span>
+            <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
+          </div>
+          <div class="court-choices">
+            ${replyButtons(C.council.beat1Choices, 'court-b1')}
+          </div>
+        </div>
+      `;
+    } else if (councilStep === 'r1' && councilReply1) {
+      world.setCourtWhispering(false);
+      world.clearCourtBubbles();
+      world.setPlayerEmotion(
+        councilReply1.id === 'objection' ? 'surprised' : (councilReply1.id === 'pass' ? 'blush' : 'pout'),
+        6.0
+      );
+      const spIdx = councilReply1.speakerIdx;
+      world.setCourtTalking(spIdx, 2.0);
+      world.addCourtBubble(actorKeyByIdx(spIdx), councilReply1.topBubble, {
+        sticky: true,
+        speaker: C.cats[spIdx]?.name || 'Пломбир'
+      });
+      if (councilReply1.sideComment) {
+        const sc = councilReply1.sideComment;
+        const scIdx = sc.actor === 'ryzhik' ? 0 : sc.actor === 'dymok' ? 2 : 1;
+        courtCueTimers.push(window.setTimeout(() => {
+          if (councilStep !== 'r1' || !isInCouncilLocation()) return;
+          world.addCourtBubble(sc.actor, sc.text, { sticky: true, speaker: sc.speaker });
+          world.setCourtTalking(scIdx, 1.4);
+        }, 850));
+      }
+      if (councilReply1.juryLine) {
+        courtCueTimers.push(window.setTimeout(() => {
+          if (councilStep !== 'r1' || !isInCouncilLocation()) return;
+          world.triggerJuryCheer(councilReply1.juryLine, false);
+        }, 3500));
+      }
+
+      typeTarget = { text: councilReply1.reply, idx: spIdx };
+      html = `
+        <div class="court-box ${councilReply1.banner ? 'court-objection' : ''}" data-court-action="skip-type">
+          <div class="court-top">
+            <span class="court-speaker">${councilReply1.speaker}</span>
+            <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
+          </div>
+          ${councilReply1.banner ? `<div class="objection-banner">${councilReply1.banner}</div>` : ''}
+          <p id="court-line" class="court-line">${councilReply1.reply}</p>
+          <div class="court-next-row">
+            <button type="button" class="court-next-btn" data-court-action="court-to-whisper">${C.council.nextCta}</button>
+          </div>
+        </div>
+      `;
+    } else if (councilStep === 'whisper') {
+      // ШЁПОТ КОТОВ СВЕРХУ (спокойный ритм по 2с, Аня смущённо краснеет за столиком!)
+      world.clearCourtBubbles();
+      world.setCourtWhispering(true);
+      world.setCourtTalking(null);
+      world.setPlayerEmotion('blush', 25);
+
+      const wl = C.council.whisperLines || [];
+      wl.forEach((line, idx) => {
+        courtCueTimers.push(window.setTimeout(() => {
+          if (councilStep !== 'whisper' || !isInCouncilLocation()) return;
+          world.addCourtBubble(line.actor, councilReply1.whispers[idx], { sticky: true, whisper: true, speaker: line.speaker });
+          AudioFX.playTypeTick(idx);
+        }, idx * 750));
+      });
+      courtCueTimers.push(window.setTimeout(() => {
+        if (councilStep !== 'whisper' || !isInCouncilLocation()) return;
+        world.triggerJuryCheer(C.council.whisperJury, false);
+      }, 4100));
+
+      typeTarget = { text: C.council.whisperNarrator, idx: 1 };
+      html = `
+        <div class="court-box whisper-mode" data-court-action="skip-type">
+          <div class="court-top">
+            <span class="court-speaker">${C.council.whisperSpeaker}</span>
+            <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
+          </div>
+          <p id="court-line" class="court-line">${C.council.whisperNarrator}</p>
+          <div class="court-next-row">
+            <button type="button" class="court-next-btn" data-court-action="court-to-q2">${councilReply1.retort}</button>
+          </div>
+        </div>
+      `;
+    } else if (councilStep === 'q2') {
+      world.setCourtWhispering(false);
+      world.clearCourtBubbles();
+      world.setPlayerEmotion('pout', 3.2);
+      world.setCourtTalking(1, 1.8);
+      world.addCourtBubble('plombir', C.council.beat2TopBubble, { sticky: true, speaker: 'Пломбир' });
+      courtCueTimers.push(window.setTimeout(() => {
+        if (councilStep !== 'q2' || !isInCouncilLocation()) return;
+        world.addCourtBubble(C.council.beat2SideComment.actor, C.council.beat2SideComment.text, {
+          sticky: true,
+          speaker: C.council.beat2SideComment.speaker
+        });
+        world.setCourtTalking(2, 1.4);
+      }, 800));
+
+      html = `
+        <div class="court-box court-choices-only">
+          <div class="court-top">
+            <span class="court-speaker">${C.council.beat2Speaker}</span>
+            <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
+          </div>
+          <div class="court-choices">
+            ${replyButtons(C.council.beat2Choices, 'court-b2')}
+          </div>
+        </div>
+      `;
+    } else if (councilStep === 'r2' && councilReply2) {
+      world.setCourtWhispering(false);
+      world.clearCourtBubbles();
+      world.setPlayerEmotion(councilReply2.id === 'supreme' ? 'pout' : 'happy', 5.0);
+      const spIdx = councilReply2.speakerIdx;
+      world.setCourtTalking(spIdx, 2.0);
+      world.addCourtBubble(actorKeyByIdx(spIdx), councilReply2.topBubble, {
+        sticky: true,
+        speaker: C.cats[spIdx]?.name || 'Рыжик'
+      });
+      if (councilReply2.sideComment) {
+        const sc = councilReply2.sideComment;
+        const scIdx = sc.actor === 'ryzhik' ? 0 : sc.actor === 'dymok' ? 2 : 1;
+        courtCueTimers.push(window.setTimeout(() => {
+          if (councilStep !== 'r2' || !isInCouncilLocation()) return;
+          world.addCourtBubble(sc.actor, sc.text, { sticky: true, speaker: sc.speaker });
+          world.setCourtTalking(scIdx, 1.4);
+        }, 850));
+      }
+
+      typeTarget = { text: councilReply2.reply, idx: spIdx };
+      html = `
+        <div class="court-box" data-court-action="skip-type">
+          <div class="court-top">
+            <span class="court-speaker">${councilReply2.speaker}</span>
+            <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
+          </div>
+          <p id="court-line" class="court-line">${councilReply2.reply}</p>
+          <div class="court-next-row">
+            <button type="button" class="court-next-btn" data-court-action="court-to-decree">${C.council.verdictCta}</button>
+          </div>
+        </div>
+      `;
+    } else {
+      world.setCourtWhispering(false);
+      world.setCourtLocked(false);
+      world.resetCourtCamera();
+      world.setPlayerEmotion('happy', 6.0);
+      markVisited('cats');
+      syncStoryState();
+      const clauseText = savedClause?.clause || C.council.beat2Choices[0].clause;
+      html = `
+        <div id="decree-paper" class="decree-paper ${councilJustStamped ? 'just-opened' : ''}">
+          <div class="decree-head">
+            <span class="decree-date">Декабрь 2026</span>
+            <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">Дело ${C.council.stampLabel}</button>
+          </div>
+          <p class="decree-lead">${C.council.decreeTitle}</p>
+          ${C.council.decreeLines.map((line) => `<p class="decree-body">${line}</p>`).join('')}
+          <p class="decree-clause">${clauseText}</p>
+          ${ruling ? `<div class="ruling-record"><b>${ruling.stamp}</b><p>${ruling.clause}</p></div>` : ''}
+          <div class="decree-footer-row">
+            <span class="decree-footer">${ruling ? 'Поправку заверили<br>три судьи.' : 'Апелляции принимаем<br>до тихого часа.'}</span>
+            <div id="decree-seal" class="decree-round-seal ${councilJustStamped ? 'slam' : 'settled'}" aria-hidden="true">
+              <svg viewBox="0 0 120 120" class="seal-svg">
+                <defs>
+                  <path id="seal-arc-top" d="M 20,60 A 40,40 0 1,1 100,60"/>
+                  <path id="seal-arc-bot" d="M 14,60 A 46,46 0 0,0 106,60"/>
+                </defs>
+                <circle cx="60" cy="60" r="55" fill="none" stroke="currentColor" stroke-width="3.2"/>
+                <circle cx="60" cy="60" r="49" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2"/>
+                <circle cx="60" cy="60" r="30" fill="none" stroke="currentColor" stroke-width="1.4"/>
+                <text font-size="10.2" font-weight="800" fill="currentColor" letter-spacing="1.2">
+                  <textPath href="#seal-arc-top" startOffset="50%" text-anchor="middle">УТВЕРЖДЕНО</textPath>
+                </text>
+                <text font-size="9.4" font-weight="700" fill="currentColor" letter-spacing="0.9">
+                  <textPath href="#seal-arc-bot" startOffset="50%" text-anchor="middle">• 3 ЛАПЫ «ЗА» •</textPath>
+                </text>
+                <g fill="currentColor">
+                  <circle cx="48" cy="52" r="4.2"/>
+                  <circle cx="56" cy="46" r="4.3"/>
+                  <circle cx="65" cy="47" r="4.3"/>
+                  <circle cx="72" cy="54" r="4.0"/>
+                  <path d="M60 56c-6.8 0-12.5 5.8-11.6 11.4.6 3.5 4.4 5.2 8.2 4.4 2.2-.5 4.6-.5 6.8 0 3.8.8 7.6-.9 8.2-4.4.9-5.6-4.8-11.4-11.6-11.4Z"/>
+                </g>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="verdict-options ${ruling ? 'has-ruling' : ''}">
+          <button type="button" class="roam" data-court-action="close-court-dock">
+            ${ICONS.paw}<span>${C.council.roamCourtBtn}</span>
+          </button>
+          <button type="button" class="appeal-link" data-court-action="court-appeal">
+            ${ICONS.mail} ${ruling ? 'Ещё апелляция' : C.council.appealBtn}
+          </button>
+          ${ruling ? '<button class="appeal-link" data-court-action="court-replay">Суд заново</button>' : ''}
+        </div>
+      `;
+    }
+
+    els.courtDock.classList.toggle('is-decree', councilStep === 'decree');
+    els.courtDock.innerHTML = html;
+    els.courtDock.dataset.step = councilStep;
+    const name = els.courtDock.querySelector('.court-speaker');
+    if (name && typeTarget && councilStep !== 'whisper') name.dataset.actor = actorKeyByIdx(typeTarget.idx);
+    els.courtDock.scrollTop = 0;
+
+    if (typeTarget) {
+      startTypewriter(typeTarget.text, typeTarget.idx);
+    } else if (councilJustStamped) {
+      councilJustStamped = false;
+      courtCueTimers.push(window.setTimeout(() => {
+        const paper = document.getElementById('decree-paper');
+        const seal = document.getElementById('decree-seal');
+        if (paper) paper.classList.add('stamp-impact');
+        if (seal) {
+          const rect = seal.getBoundingClientRect();
+          AudioFX.playStamp();
+          try { if (navigator.vibrate) navigator.vibrate(24); } catch {}
+          spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, false);
+        }
+      }, 320));
+    }
+  }
+
+  function renderStationSheet(kind) {
+    currentSheet = kind;
+    els.stationModal.classList.toggle('invitation', kind === 'welcome');
+    els.stationModal.classList.toggle('keepsake', kind === 'finale');
+    let html = '';
+
+    if (kind === 'welcome') {
+      html = `
+        <header class="address">
+          <h2 id="station-dialog-title">${C.world.welcomeTitle}</h2>
+          <span>Ане, лично в лапки</span>
+        </header>
+        ${renderCatPhoto('intro', 'assets/cats-intro.webp', 'Рыжик, Пломбир и Дымок с розовым конвертом', '')}
+        <section class="summons">
+          <p>${C.world.welcomeBody}</p>
+          <div class="signed">Кошачий совет<img src="assets/wax-seal.png" alt=""></div>
+        </section>
+        <button type="button" class="btn-primary" data-sheet-action="enter-room">
+          ${C.world.welcomeCta}${ICONS.arrowRight}
+        </button>`;
+    } else if (kind === 'box-quest') {
+      html = `
+        <div class="sheet-head">
+          <h2 id="station-dialog-title">${C.story.boxQuestTitle}</h2>
+          <button type="button" class="dialog-close" data-sheet-action="close" aria-label="${C.ui.closeSheetLabel}">${ICONS.close}</button>
+        </div>
+        <p class="sheet-sub">${C.story.boxQuestSub}</p>
+        ${renderCatPhoto(
+          'gifts',
+          'assets/cats-gifts.webp',
+          'Три котёнка внутри розовой подарочной коробки с подарками',
+          'Цель: 67 / 67'
+        )}
+        <div class="actions-row" style="margin-top:14px">
+          <button type="button" class="btn-primary" data-sheet-action="start-story-game">
+            ${ICONS.gamepad}
+            <span>${C.story.boxQuestCta}</span>
+          </button>
+          <button type="button" class="link-quiet" style="text-align:center" data-sheet-action="skip-to-inventory">
+            ${C.story.boxQuestSkip}
+          </button>
+        </div>
+      `;
+    } else if (kind === 'box') {
+      html = `
+        <div class="sheet-head">
+          <h2 id="station-dialog-title">${C.inventory.title}</h2>
+          <button type="button" class="dialog-close" data-sheet-action="close" aria-label="${C.ui.closeSheetLabel}">${ICONS.close}</button>
+        </div>
+        <p class="sheet-sub">${C.inventory.subtitle}</p>
+        <div class="box-play-row">
+          <button type="button" class="btn-primary" data-sheet-action="start-story-game">
+            ${ICONS.gamepad}
+            <span>${state.gameCompleted ? C.inventory.playGameDoneCta : C.inventory.playGameCta}</span>
+          </button>
+        </div>
+        ${renderCatPhoto(
+          'gifts',
+          'assets/cats-gifts.webp',
+          'Три котёнка внутри настоящей розовой подарочной коробки с бантом, розово-белой стружкой, гирляндой-росой, персиковым Red Bull, Pocky, плюшевым котиком, Kinder Joy One Piece и мини-катаной Зоро',
+          C.inventory.photoCaption
+        )}
+        <div class="manifest-sheet">
+          ${C.inventory.items.map((item) => {
+            const checked = state.checkedGifts.includes(item.id);
+            const expanded = state.expandedGift === item.id;
+            return `
+              <div class="manifest-item ${checked ? 'checked' : ''}" data-gift-id="${item.id}">
+                <button type="button" class="manifest-trigger" data-sheet-action="toggle-gift" data-gift="${item.id}" aria-expanded="${expanded}">
+                  <span class="manifest-icon" aria-hidden="true">${ICONS[item.icon] || ICONS.spark}</span>
+                  <span class="manifest-title-wrap">
+                    <span class="manifest-name">${item.title}</span>
+                    <span class="manifest-tag">${item.tag}</span>
+                  </span>
+                  <span class="manifest-status">${checked ? `<span>${C.inventory.stampAccepted}</span>${ICONS.check}` : C.inventory.statusIdle}</span>
+                </button>
+                <div class="manifest-detail" ${expanded ? '' : 'hidden'}>
+                  <p style="margin:0">${item.note}</p>
+                  ${item.secretCode ? `
+                    <button type="button" class="secret-coord-btn ${state.secrets67.includes('compass') ? 'found' : ''}" data-sheet-action="compass-67">
+                      <span>${C.inventory.compassPrefix} ${item.secretCode}</span>
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+          <div class="manifest-footer">
+            <span>${C.inventory.footerLabel}</span>
+            <strong id="manifest-progress-text">${C.inventory.footerProgress}: ${state.checkedGifts.length} ${C.ui.awardsOfWord} ${C.inventory.items.length}</strong>
+          </div>
+        </div>
+        <div class="actions-row">
+          ${!state.letterOpen ? `
+            <button type="button" class="btn-primary" data-sheet-action="walk-to-letter">
+              ${ICONS.mail}
+              <span>${C.story.toLetterCta}</span>
+            </button>
+          ` : ''}
+          <button type="button" class="btn-secondary" data-sheet-action="close">
+            <span>${C.ui.closeSheetLabel}</span>
+          </button>
+        </div>
+      `;
+    } else if (kind === 'letter') {
+      const early = !state.visitedStations.includes('cats') && !state.gameCompleted;
+      if (!state.letterOpen) {
+        html = `
+          <div class="sheet-head">
+            <h2 id="station-dialog-title">${C.letter.sealedTitle}</h2>
+            <button type="button" class="dialog-close" data-sheet-action="close" aria-label="${C.ui.closeSheetLabel}">${ICONS.close}</button>
+          </div>
+          <p class="sheet-sub">${C.letter.sealedHint}</p>
+          ${early ? `<p class="gentle-note">${C.letter.gentleNoteIfEarly}</p>` : ''}
+          <div class="envelope-scene">
+            <button type="button" id="envelope-btn" class="envelope-btn" data-sheet-action="break-seal" aria-label="Сломать сургучную печать и открыть письмо от Виталия">
+              <img src="assets/envelope-paper.webp" alt="" class="env-body-photo" decoding="async">
+              <span class="env-paper" aria-hidden="true">
+                <span class="env-paper-line"></span>
+                <span class="env-paper-line short"></span>
+                <span class="env-paper-line"></span>
+              </span>
+              <span class="env-pocket" aria-hidden="true"><img src="assets/envelope-paper.webp" alt="" decoding="async"></span>
+              <span class="env-address" aria-hidden="true">
+                <span class="env-to">${C.letter.envelopeTo}</span>
+                <span class="env-from">${C.letter.envelopeFrom}</span>
+              </span>
+              <span class="env-flap" aria-hidden="true"><img src="assets/envelope-paper.webp" alt="" decoding="async"></span>
+              <span class="wax-seal" aria-hidden="true"><img src="assets/wax-seal.png" alt="" class="wax-seal-img" decoding="async"></span>
+            </button>
+          </div>
+          <div class="actions-row">
+            <button type="button" class="btn-primary" data-sheet-action="break-seal">
+              ${ICONS.mail}
+              <span>${C.letter.openEnvelopeCta}</span>
+            </button>
+          </div>
+        `;
+      } else {
+        html = `
+          <div class="sheet-head">
+            <div>
+              <h2 id="station-dialog-title">${C.letter.openTitle}</h2>
+            </div>
+            <button type="button" class="dialog-close" data-sheet-action="close" aria-label="${C.ui.closeSheetLabel}">${ICONS.close}</button>
+          </div>
+          <article class="letter-sheet">
+            <div class="letter-ornament" aria-hidden="true">${ICONS.spark}</div>
+            ${C.letter.paragraphs.map((p) => `<p>${p}</p>`).join('')}
+            <div class="letter-sign">
+              <div>${C.letter.signoff}</div>
+              <div>${C.letter.signature}</div>
+            </div>
+            <p class="letter-ps">${C.letter.postscriptPrefix}<button type="button" class="secret-inline" data-sheet-action="letter-67">${C.letter.postscriptSecret}</button>${C.letter.postscriptSuffix}</p>
+          </article>
+          <div class="actions-row">
+            ${!state.visitedStations.includes('finale') ? `
+              <button type="button" class="btn-primary" data-sheet-action="walk-to-finale">
+                ${ICONS.spark}
+                <span>${C.story.toFinaleCta}</span>
+              </button>
+            ` : ''}
+            <button type="button" class="btn-secondary" data-sheet-action="close">
+              <span>${C.ui.closeSheetLabel}</span>
+            </button>
+          </div>
+        `;
+      }
+    } else if (kind === 'finale') {
+      const allFound = state.achievements.length === C.achievements.length;
+      const cluesFound = Math.min(3, state.secrets67.length);
+
+      html = `
+        <header class="verdict-heading">
+          <p>Кошачий совет решил единогласно</p>
+          <h2 id="station-dialog-title">${C.finale.title}</h2>
+          <button type="button" class="dialog-close" data-sheet-action="close" aria-label="${C.ui.closeSheetLabel}">${ICONS.close}</button>
+        </header>
+        ${renderCatPhoto('finale', 'assets/cats-finale.webp',
+          'Рыжик, Пломбир и полосатый котёнок поднимают лапки у ёлки', C.finale.photoCaption)}
+        <button class="print-link" data-sheet-action="photo"><svg viewBox="0 0 24 24"><path d="M3 6h5l2-3h4l2 3h5v14H3z"/><circle cx="12" cy="13" r="4"/></svg>Открытка на память</button>
+        <p class="holiday-note">С Новым годом, Аня!</p>
+        <p class="gift-note">${C.finale.subtitle}</p>
+        <button type="button" class="finale-summary" data-sheet-action="open-awards">
+          <span><b>${state.achievements.length}/${C.achievements.length}</b>Награды</span>
+          <span><b>${cluesFound}/3</b>Секреты</span>
+          ${state.bestTimeSec > 0 ? `<span><b>${state.bestTimeSec} с</b>Рекорд</span>` : ''}
+        </button>
+        <button class="bonus-note" data-sheet-action="bonus" ${allFound ? '' : 'hidden'}>Открыть секретную записку</button>
+        <div class="keepsake-actions">
+          <button type="button" data-sheet-action="celebrate">${ICONS.spark} ${C.finale.burstCta} ${ICONS.spark}</button>
+          <button type="button" data-sheet-action="start-story-game">${ICONS.gamepad} ${C.finale.playAgainCta}</button>
+          <button type="button" data-sheet-action="close">${C.finale.backToRoomCta}</button>
+        </div>
+      `;
+    }
+
+    els.stationBody.innerHTML = html;
+  }
+
+  function openStationSheet(kind) {
+    world.setPaused(true);
+    world.clearBubble();
+    els.stationBody.classList.remove('envelope-opening');
+    renderStationSheet(kind);
+    els.stationModal.hidden = false;
+    syncModalShellState();
+    const card = els.stationModal.querySelector('.modal-card');
+    if (card) card.scrollTop = 0;
+    if (kind === 'finale') {
+      window.setTimeout(() => launchCelebration(), 160);
+    }
+  }
+
+  function handleInteractStation(stationId) {
+    if (stationId === 'court-door') {
+      leaveCouncilLocation();
+      return;
+    }
+    if (stationId === 'court-bench') {
+      appealCase = null;
+      councilJustStamped = false;
+      openCourtDialog(state.councilChoice ? 'decree' : 'q1');
+      return;
+    }
+    if (stationId === 'court-jury') {
+      world.triggerJuryCheer(C.world.juryQuips[juryTapIdx++ % C.world.juryQuips.length]);
+      AudioFX.playPurr(1);
+      return;
+    }
+    if (stationId === 'box-door') {
+      leaveBoxLocation(false);
+      return;
+    }
+    if (stationId.startsWith('gift-')) {
+      const giftId = stationId.slice(5);
+      if (!(state.gameCompleted || state.boxUnlocked)) {
+        openBoxIntroHud();
+      } else {
+        openBoxGiftHud(giftId);
+      }
+      return;
+    }
+
+    const story = getStoryState();
+    if (story.locked.includes(stationId)) {
+      AudioFX.playStep(0);
+      const hint = C.story.lockHints[stationId] || 'Сначала пройди предыдущий шаг!';
+      world.setPlayerEmotion('surprised', 2.4);
+      world.sayBubble(hint, 4.2);
+      showToast(hint, 2800);
+      return;
+    }
+
+    if (stationId === 'tree') {
+      markVisited('tree');
+      world.shakeTree();
+      world.setPlayerEmotion('happy', 2.4);
+      const idx = state.treeShakes % C.world.treeQuips.length;
+      state.treeShakes += 1;
+      syncStoryState();
+      saveState();
+      world.sayBubble(C.world.treeQuips[idx], 3.4);
+      if (state.treeShakes === 3) {
+        recordSecret67('tree', C.world.treeSecretToast);
+      }
+      return;
+    }
+    if (stationId === 'cats') {
+      enterCouncilLocation();
+      return;
+    }
+    if (stationId === 'box') {
+      enterBoxLocation();
+      return;
+    }
+    if (stationId === 'letter') {
+      openStationSheet('letter');
+      return;
+    }
+    if (stationId === 'finale' && !state.photoDate) {
+      state.photoDate = new Date().toLocaleDateString('ru-RU');
+      saveState();
+    }
+    markVisited(stationId);
+    syncStoryState();
+    openStationSheet(stationId);
+  }
+
+  /* ========================================================================
+     Запуск и управление встроенной мини-игрой внутри комнаты (до 67!)
+     ======================================================================== */
+
+  function launchRoomMiniGame() {
+    closeStationSheet();
+    if (!isInBoxLocation()) showBoxSceneNow();
+    syncBoxHudMode(false);
+    hideToast();
+    els.gameOverlay.hidden = true;
+    els.worldHint.hidden = true;
+    if (!AudioFX.isMuted() && !AudioFX.isPlaying()) {
+      AudioFX.startMusic();
+      updateHud();
+    }
+    els.thumbSlider.classList.add('has-hint');
+    els.thumbHint.classList.remove('hidden');
+    els.thumbKnob.style.left = '50%';
+    world.startMiniGame();
+  }
+
+  function showGameResultOverlay({ maxCombo, timeSec, isNewRecord }) {
+    els.gameOverlay.innerHTML = `
+      <div class="game-result-card">
+        <img class="prize" src="assets/room/station-box.png" alt="">
+        <h3>${C.game.victoryTitle}</h3>
+        <p>${C.game.victorySubtitle}</p>
+        <div class="game-stats-row">
+          <span>Время: <strong>${timeSec} с</strong>${isNewRecord ? ' (Рекорд!)' : ''}</span>
+          <span>·</span>
+          <span>Макс. комбо: <strong>×${maxCombo}</strong></span>
+        </div>
+        <button type="button" class="btn-primary" data-overlay-action="to-inventory">
+          ${ICONS.box}
+          <span>${C.game.toInventoryCta}</span>
+        </button>
+        <button type="button" class="link-quiet" data-overlay-action="restart">${C.game.playAgain}</button>
+      </div>
+    `;
+    if (world.getDebugState().mode === 'explore' || world.getDebugState().gameActive) return;
+    els.gameOverlay.hidden = false;
+  }
+
+  /* ========================================================================
+     Инициализация 2D-комнаты RoomWorld
+     ======================================================================== */
+
+  const world = World.create(els.worldCanvas, {
+    initialVisited: state.visitedStations,
+    onUserMoved: () => {
+      Keepsakes.dismiss();
+      if (!userMovedOnce) {
+        userMovedOnce = true;
+        els.worldHint.hidden = true;
+      }
+      if (!AudioFX.isMuted() && !AudioFX.isPlaying() && state.welcomeSeen) {
+        AudioFX.startMusic();
+        updateHud();
+      }
+    },
+    onNearStation: (stationId) => {
+      updateActionButton(stationId);
+    },
+    onInteractStation: (stationId) => {
+      handleInteractStation(stationId);
+    },
+    onCourtPetJudge: (catIdx, clientX, clientY) => {
+      handleCourtPetJudge(catIdx, clientX, clientY);
+    },
+    onCourtPetJury: () => {
+      handleCourtPetJury();
+    },
+    onSliderSync: (normX) => {
+      const pct = Math.max(8, Math.min(92, normX * 100));
+      els.thumbKnob.style.left = `${pct.toFixed(1)}%`;
+      els.thumbSlider.setAttribute('aria-valuenow', String(Math.round(pct)));
+    },
+    onModeChange: (mode) => {
+      const inGame = mode !== 'explore';
+      showMap(false);
+      const inBox = isInBoxLocation();
+      els.roomHeader.hidden = inGame || inBox || isInCouncilLocation();
+      els.boxHeader.hidden = inGame || !inBox;
+      els.gameHud.hidden = !inGame;
+      els.btnExitGame.textContent = inBox ? (state.boxUnlocked ? 'К полкам' : 'Назад') : 'Домой';
+      els.waypoints.hidden = inGame;
+      els.controlsExplore.hidden = inGame;
+      els.controlsGame.hidden = !inGame;
+      if (!inGame) {
+        els.gameOverlay.hidden = true;
+        els.gFeverTrack.hidden = true;
+        if (inBox) {
+          world.setBoxState({ revealed: state.gameCompleted || state.boxUnlocked, checked: state.checkedGifts });
+          renderWaypoints();
+          updateActionButton(world.getNearestStation());
+        }
+      }
+    },
+    onGameHud: ({ score, targetScore, combo, fever, feverLeft, feverRatio, ticker }) => {
+      const clamped = Math.min(targetScore, score);
+      els.gScore.textContent = `${clamped} / ${targetScore}`;
+      els.gProgressTrack.hidden = false;
+      els.gProgressFill.style.width = `${Math.min(100, (clamped / targetScore) * 100).toFixed(1)}%`;
+      els.gCombo.hidden = combo < 2;
+      if (combo >= 2) els.gCombo.textContent = `×${combo}`;
+      els.gFever.hidden = !fever;
+      if (fever) els.gFever.textContent = `×2 · ${feverLeft.toFixed(1)}с`;
+      els.gFeverTrack.hidden = !fever;
+      if (fever) els.gFeverFill.style.width = `${(feverRatio * 100).toFixed(1)}%`;
+      els.thumbSlider.classList.toggle('fever', fever);
+      if (ticker) els.gTicker.textContent = ticker;
+    },
+    onFever: () => {
+      unlockAchievement('peach-fever');
+    },
+    onGameComplete: (res) => {
+      const hadBest = state.bestTimeSec > 0;
+      const isNewRecord = hadBest && res.timeSec < state.bestTimeSec;
+      state.gameCompleted = true;
+      state.boxUnlocked = true;
+      if (!hadBest || res.timeSec < state.bestTimeSec) {
+        state.bestTimeSec = res.timeSec;
+      }
+      markVisited('box');
+      saveState();
+      world.setBoxState({ revealed: true, checked: state.checkedGifts });
+      syncStoryState();
+      unlockAchievement('operation-67');
+      window.setTimeout(() => showGameResultOverlay({ ...res, isNewRecord }), 480);
+    }
+  });
+
+  window.__ROOM_WORLD = world;
+
+  /* ========================================================================
+     Контролы: стрелки ← → с setPointerCapture, кнопка действия, чипы, слайдер
+     ======================================================================== */
+
+  // One continuous thumb rocker. A short tap always takes a visible step.
+  const rocker = els.btnLeft.parentElement;
+  let activePointer = null;
+  let heldSince = 0;
+  let direction = 0;
+  function steer(dir) {
+    if (direction === dir) return;
+    direction = dir;
+    heldSince = performance.now();
+    world.setHoldLeft(dir < 0);
+    world.setHoldRight(dir > 0);
+    els.btnLeft.classList.toggle('pressed', dir < 0);
+    els.btnRight.classList.toggle('pressed', dir > 0);
+  }
+  function steerAt(e) {
+    const r = rocker.getBoundingClientRect();
+    steer(e.clientX < r.left + r.width / 2 ? -1 : 1);
+  }
+  rocker.addEventListener('pointerdown', e => {
+    if (activePointer !== null || e.button !== 0) return;
+    e.preventDefault();
+    activePointer = e.pointerId;
+    rocker.setPointerCapture(activePointer);
+    userMovedOnce = true;
+    els.worldHint.hidden = true;
+    steerAt(e);
+  });
+  rocker.addEventListener('pointermove', e => {
+    if (e.pointerId === activePointer) steerAt(e);
+  });
+  function releaseRocker(e) {
+    if (activePointer === null || (e.pointerId != null && e.pointerId !== activePointer)) return;
+    if (e.type === 'pointerup' && performance.now() - heldSince < 110) world.step(direction);
+    activePointer = null;
+    steer(0);
+  }
+  for (const name of ['pointerup','pointercancel','lostpointercapture']) rocker.addEventListener(name, releaseRocker);
+  window.addEventListener('blur', releaseRocker);
+  rocker.addEventListener('click', e => {
+    if (!e.detail) world.step(e.target.closest('button') === els.btnLeft ? -1 : 1);
+  });
+
+  els.btnAction.addEventListener('click', () => {
+    els.worldHint.hidden = true;
+    const mode = els.btnAction.dataset.mode;
+    if (!mode || mode === 'jump') {
+      world.jump();
+    } else {
+      handleInteractStation(mode);
+    }
+  });
+
+  els.waypoints.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-wp]');
+    if (!btn) return;
+    els.worldHint.hidden = true;
+    const targetWp = btn.dataset.wp;
+    showMap(false);
+    if (currentNear !== targetWp && getStoryState().locked.includes(targetWp)) showToast(C.story.lockHints[targetWp]);
+    if (currentNear === targetWp) {
+      handleInteractStation(targetWp);
+    } else {
+      world.walkToStation(targetWp, false);
+    }
+  });
+
+  els.btnExitGame.addEventListener('click', () => {
+    world.stopMiniGame();
+    if (isInBoxLocation() && !state.boxUnlocked && !state.gameCompleted) openBoxIntroHud();
+  });
+
+  els.gameOverlay.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-overlay-action]');
+    if (!btn) return;
+    const act = btn.dataset.overlayAction;
+    if (act === 'to-inventory') {
+      world.stopMiniGame();
+      if (isInBoxLocation()) {
+        world.setBoxState({ revealed: true, checked: state.checkedGifts });
+        world.setPlayerEmotion('happy', 3.5);
+        world.focusGift('sweets');
+        openBoxGiftHud('sweets');
+        launchCelebration();
+        renderWaypoints();
+        updateActionButton(world.getNearestStation());
+      } else {
+        enterBoxLocation();
+      }
+    } else if (act === 'restart') {
+      launchRoomMiniGame();
+    } else if (act === 'exit') {
+      world.stopMiniGame();
+    }
+  });
+
+  // Нижний 1:1 слайдер для мини-игры
+  let sliderPointer = null;
+  function updateSliderFromClientX(clientX) {
+    const rect = els.thumbSlider.getBoundingClientRect();
+    if (!rect.width) return;
+    const pad = 24;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - pad) / (rect.width - pad * 2)));
+    els.thumbSlider.classList.remove('has-hint');
+    els.thumbHint.classList.add('hidden');
+    els.thumbKnob.style.left = `${(8 + ratio * 84).toFixed(1)}%`;
+    els.thumbSlider.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+    world.setMiniGameSliderRatio(0.08 + ratio * 0.84);
+  }
+
+  els.thumbSlider.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sliderPointer = e.pointerId;
+    try { els.thumbSlider.setPointerCapture(e.pointerId); } catch {}
+    updateSliderFromClientX(e.clientX);
+  }, { passive: false });
+
+  els.thumbSlider.addEventListener('pointermove', (e) => {
+    if (sliderPointer === e.pointerId || (e.pointerType === 'mouse' && e.buttons === 1)) {
+      e.preventDefault();
+      updateSliderFromClientX(e.clientX);
+    }
+  }, { passive: false });
+
+  els.thumbSlider.addEventListener('pointerup', (e) => {
+    if (sliderPointer === e.pointerId) {
+      sliderPointer = null;
+      try { els.thumbSlider.releasePointerCapture(e.pointerId); } catch {}
+    }
+  });
+  els.thumbSlider.addEventListener('pointercancel', () => { sliderPointer = null; });
+
+  /* ========================================================================
+     Действия внутри карточек станций (точечное обновление DOM для описи!)
+     ======================================================================== */
+
+  function triggerGiftEffect(rowEl, item, rect) {
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    if (item.effect === 'fizz') {
+      AudioFX.playFizz();
+      for (let i = 0; i < 12; i += 1) {
+        const b = document.createElement('span');
+        b.className = 'fizz-bubble';
+        b.style.left = `${8 + Math.random() * 84}%`;
+        b.style.animationDelay = `${(Math.random() * 0.25).toFixed(2)}s`;
+        rowEl.appendChild(b);
+        window.setTimeout(() => b.remove(), 1250);
+      }
+    } else if (item.effect === 'compass') {
+      AudioFX.playStamp();
+      rowEl.classList.remove('spin-compass');
+      void rowEl.offsetWidth;
+      rowEl.classList.add('spin-compass');
+      spawnSparkles(cx, cy, 10, false);
+    } else if (item.effect === 'paws') {
+      AudioFX.playPurr(1);
+      spawnSparkles(cx, cy, 10, false);
+    } else {
+      AudioFX.playStamp();
+      spawnSparkles(cx, cy, 12, false);
+    }
+  }
+
+  function updateGiftRowsInPlace() {
+    els.stationBody.querySelectorAll('.manifest-item').forEach((row) => {
+      const id = row.dataset.giftId;
+      const checked = state.checkedGifts.includes(id);
+      const expanded = state.expandedGift === id;
+      row.classList.toggle('checked', checked);
+      const trig = row.querySelector('.manifest-trigger');
+      if (trig) trig.setAttribute('aria-expanded', String(expanded));
+      const st = row.querySelector('.manifest-status');
+      if (st) st.innerHTML = checked ? `<span>${C.inventory.stampAccepted}</span>${ICONS.check}` : C.inventory.statusIdle;
+      const det = row.querySelector('.manifest-detail');
+      if (det) det.hidden = !expanded;
+    });
+    const footerStrong = document.getElementById('manifest-progress-text');
+    if (footerStrong) {
+      footerStrong.textContent = `${C.inventory.footerProgress}: ${state.checkedGifts.length} ${C.ui.awardsOfWord} ${C.inventory.items.length}`;
+    }
+  }
+
+  if (els.sceneCurtain) {
+    els.sceneCurtain.addEventListener('click', () => finishCurtainNow());
+  }
+
+  if (els.btnLeaveCourt) {
+    els.btnLeaveCourt.addEventListener('click', () => leaveCouncilLocation());
+  }
+
+  if (els.btnLeaveBox) {
+    els.btnLeaveBox.addEventListener('click', () => leaveBoxLocation(false));
+  }
+
+  if (els.btnBoxPlay) {
+    document.querySelector('.preferences').insertBefore(els.btnBoxPlay, els.btnAwards);
+    els.btnBoxPlay.textContent = 'Ловить подарки';
+    els.btnBoxPlay.addEventListener('click', () => { closeSettings(); launchRoomMiniGame(); });
+  }
+
+  // Обработчики нижней панели (Зал суда И Склад розовой коробки!)
+  els.courtDock.addEventListener('click', (e) => {
+    const actionEl = e.target.closest('[data-court-action]');
+    if (!actionEl) return;
+    const act = actionEl.dataset.courtAction;
+
+    if (act === 'box-start-game') {
+      launchRoomMiniGame();
+      return;
+    }
+
+    if (act === 'box-skip-reveal') {
+      state.boxUnlocked = true;
+      saveState();
+      markVisited('box');
+      world.setBoxState({ revealed: true, checked: state.checkedGifts });
+      syncStoryState();
+      world.focusGift('sweets');
+      openBoxGiftHud('sweets');
+      world.setPlayerEmotion('happy', 2.6);
+      launchCelebration();
+      return;
+    }
+
+    if (act === 'inspect-gift') {
+      const gift = actionEl.dataset.item;
+      if (gift && C.inventory.items.some(item => item.id === gift)) {
+        openBoxGiftHud(gift);
+        world.focusGift(gift, true);
+      }
+      return;
+    }
+
+    if (act === 'box-close-hud') {
+      closeBoxHud();
+      return;
+    }
+
+    if (act === 'box-leave') {
+      leaveBoxLocation(false);
+      return;
+    }
+
+    if (act === 'box-to-letter') {
+      leaveBoxLocation(true);
+      return;
+    }
+
+    if (act === 'box-compass-67') {
+      const rect = actionEl.getBoundingClientRect();
+      const opItem = C.inventory.items.find((g) => g.id === 'onepiece');
+      AudioFX.playBulb(5);
+      actionEl.classList.add('found');
+      recordSecret67('compass', opItem?.secretToast || '', rect.left + rect.width / 2, rect.top);
+      return;
+    }
+
+    if (act === 'close-court-dock') {
+      closeCourtDialog();
+      world.setPlayerEmotion('happy', 2);
+      showToast('Погладь судей или загляни к присяжным', 2500);
+      return;
+    }
+
+
+
+    if (act === 'stamp-67') {
+      const rect = actionEl.getBoundingClientRect();
+      AudioFX.playStamp();
+      actionEl.classList.add('found');
+      recordSecret67('protocol', C.council.stampSecret, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return;
+    }
+
+    if (act === 'skip-type') {
+      finishTypewriterNow();
+      return;
+    }
+
+    if (act === 'court-b1') {
+      const ch = C.council.beat1Choices.find((c) => c.id === actionEl.dataset.choice);
+      if (!ch) return;
+      councilReply1 = ch;
+      if (ch.banner) {
+        AudioFX.playObjection();
+        world.triggerProtestJump();
+        world.triggerGavelSlam(false);
+        try { if (navigator.vibrate) navigator.vibrate([20, 40, 25]); } catch {}
+      } else {
+        AudioFX.playPurr(ch.speakerIdx || 0);
+      }
+      openCourtDialog('r1');
+      return;
+    }
+
+    if (act === 'court-to-whisper') {
+      openCourtDialog('whisper');
+      return;
+    }
+
+    if (act === 'court-to-q2') {
+      world.triggerGavelSlam(false);
+      openCourtDialog('q2');
+      return;
+    }
+
+    if (act === 'court-b2') {
+      const ch = C.council.beat2Choices.find((c) => c.id === actionEl.dataset.choice);
+      if (!ch) return;
+      councilReply2 = ch;
+      state.councilChoice = ch.id;
+      state.appealId = null;
+      saveState();
+      if (ch.spark67) {
+        const rect = actionEl.getBoundingClientRect();
+        AudioFX.playBulb(6);
+        spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
+      } else {
+        AudioFX.playPurr(ch.speakerIdx || 0);
+      }
+      openCourtDialog('r2');
+      return;
+    }
+
+    if (act === 'court-to-decree') {
+      actionEl.disabled = true;
+      actionEl.textContent = 'Ставим печать…';
+      // Финальный ДВОЙНОЙ удар молотком по трибуне + ликование присяжных + разблокировка ходьбы!
+      clearCourtCues();
+      world.clearCourtBubbles();
+      world.setCourtWhispering(false);
+      world.triggerGavelSlam(true);
+      world.triggerJuryCheer('УРА! Единогласно!');
+      world.addCourtBubble('plombir', 'Постановление вынесено!', { sticky: true, speaker: 'Пломбир' });
+      world.setCourtTalking(1, 1.8);
+      world.triggerProtestJump();
+      councilJustStamped = true;
+      appealCase = null;
+
+      courtCueTimers.push(window.setTimeout(() => {
+        openCourtDialog('decree');
+      }, 1050));
+      return;
+    }
+
+    if (act === 'court-appeal') {
+      appealCase = null;
+      AudioFX.playPaper();
+      openCourtDialog('appeal');
+    } else if (act === 'appeal-case') {
+      appealCase = C.council.appeals.find(item => item.id === actionEl.dataset.choice);
+      if (!appealCase) return;
+      world.triggerGavelSlam(false);
+      openCourtDialog('hearing');
+    } else if (act === 'appeal-back') {
+      const step = appealCase ? 'appeal' : 'decree';
+      appealCase = null;
+      world.clearCourtBubbles();
+      openCourtDialog(step);
+    } else if (act === 'appeal-answer') {
+      const answer = appealCase?.answers.find(item => item.id === actionEl.dataset.choice);
+      if (!answer) return;
+      state.appealId = answer.id;
+      saveState();
+      AudioFX.playPurr(answer.actor);
+      openCourtDialog('ruling');
+    } else if (act === 'appeal-finish') {
+      councilJustStamped = true;
+      world.triggerGavelSlam(true);
+      world.clearCourtBubbles();
+      openCourtDialog('decree');
+    } else if (act === 'court-replay') {
+      councilReply1 = councilReply2 = appealCase = null;
+      world.triggerGavelSlam(false);
+      openCourtDialog('q1');
+    }
+  });
+
+  els.stationBody.addEventListener('click', (e) => {
+    const catBtn = e.target.closest('.cat-hit');
+    if (catBtn) {
+      const wrap = catBtn.closest('.photo-card');
+      handleCatTap(catBtn, wrap?.dataset.catScene || 'intro', e);
+      return;
+    }
+
+    const actionEl = e.target.closest('[data-sheet-action]');
+    if (!actionEl) return;
+    const act = actionEl.dataset.sheetAction;
+
+    if (act === 'enter-room' || act === 'close-welcome') {
+      state.welcomeSeen = true;
+      saveState();
+      if (!AudioFX.isMuted() && !AudioFX.isPlaying()) {
+        AudioFX.startMusic();
+        updateHud();
+      }
+      closeStationSheet();
+      showFirstHint();
+      window.setTimeout(() => waveGarland(), 260);
+      return;
+    }
+
+    if (act === 'close') {
+      closeStationSheet();
+      return;
+    }
+
+
+
+    if (act === 'walk-to-letter') {
+      closeStationSheet();
+      world.walkToStation('letter', false);
+      return;
+    }
+
+    if (act === 'walk-to-finale') {
+      closeStationSheet(true);
+      return;
+    }
+
+    if (act === 'skip-to-inventory') {
+      state.boxUnlocked = true;
+      saveState();
+      markVisited('box');
+      syncStoryState();
+      renderStationSheet('box');
+      const card = els.stationModal.querySelector('.modal-card');
+      if (card) card.scrollTop = 0;
+      return;
+    }
+
+    if (act === 'start-story-game') {
+      launchRoomMiniGame();
+      return;
+    }
+
+    if (act === 'toggle-gift') {
+      const giftId = actionEl.dataset.gift;
+      const item = C.inventory.items.find((g) => g.id === giftId);
+      if (!item) return;
+      if (!state.checkedGifts.includes(giftId)) state.checkedGifts.push(giftId);
+      state.expandedGift = state.expandedGift === giftId ? null : giftId;
+      saveState();
+
+      const rect = actionEl.getBoundingClientRect();
+      updateGiftRowsInPlace();
+      const freshRow = els.stationBody.querySelector(`.manifest-item[data-gift-id="${giftId}"]`);
+      if (freshRow && state.expandedGift === giftId) {
+        triggerGiftEffect(freshRow, item, rect);
+      }
+      if (state.checkedGifts.length === C.inventory.items.length) {
+        unlockAchievement('all-gifts');
+      }
+      return;
+    }
+
+    if (act === 'compass-67') {
+      const rect = actionEl.getBoundingClientRect();
+      const opItem = C.inventory.items.find((g) => g.id === 'onepiece');
+      AudioFX.playBulb(5);
+      actionEl.classList.add('found');
+      recordSecret67('compass', opItem?.secretToast || '', rect.left + rect.width / 2, rect.top);
+      return;
+    }
+
+    if (act === 'break-seal') {
+      const envBtn = document.getElementById('envelope-btn');
+      if (!envBtn || envBtn.classList.contains('opening')) return;
+      els.stationBody.classList.add('envelope-opening');
+      envBtn.classList.add('opening');
+      AudioFX.playSealBreak();
+      const rect = envBtn.getBoundingClientRect();
+      spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height * 0.5, 16, false);
+      window.setTimeout(() => {
+        els.stationBody.classList.remove('envelope-opening');
+        if (currentSheet !== 'letter' || !envBtn.isConnected) return;
+        state.letterOpen = true;
+        saveState();
+        markVisited('letter');
+        syncStoryState();
+        unlockAchievement('letter-opened');
+        renderStationSheet('letter');
+        const card = els.stationModal.querySelector('.modal-card');
+        if (card) card.scrollTop = 0;
+      }, 860);
+      return;
+    }
+
+    if (act === 'letter-67') {
+      const rect = actionEl.getBoundingClientRect();
+      AudioFX.playBulb(6);
+      recordSecret67('letter', C.letter.postscriptToast, rect.left + rect.width / 2, rect.top);
+      return;
+    }
+
+    if (act === 'photo') return Keepsakes.openPhoto(state.photoDate);
+    if (act === 'bonus' && state.achievements.length === C.achievements.length) return Keepsakes.bonus();
+    if (act === 'celebrate') {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const photo = els.stationBody.querySelector('.photo-frame');
+        if (photo) {
+          photo.classList.add('festive');
+          window.setTimeout(() => photo.classList.remove('festive'), 1500);
+        }
+      }
+      launchCelebration();
+      return;
+    }
+
+    if (act === 'open-awards') {
+      els.stationModal.hidden = true;
+      openAwardsDialog('finale');
+    }
+  });
+
+  els.stationModal.addEventListener('click', (e) => {
+    if (e.target === els.stationModal) {
+      if (currentSheet === 'welcome') {
+        state.welcomeSeen = true;
+        saveState();
+        showFirstHint();
+      }
+      closeStationSheet();
+    }
+  });
+
+  /* ========================================================================
+     Модальное окно достижений (8 знаков отличия + подтверждение сброса)
+     ======================================================================== */
+
+  function resetConfirmUi() {
+    clearTimeout(resetConfirmTimer);
+    resetConfirmPending = false;
+    els.btnReset.textContent = C.ui.resetProgressBtn;
+    els.btnReset.classList.remove('confirming');
+  }
+
+  const noteButton = document.getElementById('secret-note');
+  noteButton.onclick = () => {
+    if (state.achievements.length === C.achievements.length) Keepsakes.bonus();
+  };
+  let awardsOrigin;
+  function openAwardsDialog(origin = 'settings') {
+    awardsOrigin = origin;
+    world.setPaused(true);
+    resetConfirmUi();
+    const unlockedCount = state.achievements.length;
+    const total = C.achievements.length;
+    els.dialogTitle.textContent = C.ui.awardsDialogTitle;
+    noteButton.hidden = unlockedCount !== total;
+    els.btnDoneAwards.textContent = origin === 'finale' ? 'К открытке' : 'Назад в меню';
+    document.getElementById('award-progress').innerHTML = C.achievements.map((_, i) =>
+      `<i class="${i < unlockedCount ? 'filled' : ''}"></i>`).join('');
+    els.awardsSummary.textContent = unlockedCount === total
+      ? 'Все награды твои!'
+      : `${unlockedCount}/${total} · За все восемь — сюрприз`;
+
+    const found67 = Math.min(3, state.secrets67.length);
+    els.secret67Bar.innerHTML = `
+      <span class="secret-67-label">${C.ui.secret67Label} <strong>${C.meta.secretNumber}</strong></span>
+      <span class="secret-67-dots" aria-label="Найдено ${found67} из 3 пасхалок ${C.meta.secretNumber}">
+        ${[0, 1, 2].map((i) => `<span class="s67-dot ${i < found67 ? 'on' : ''}">${i < found67 ? C.meta.secretNumber : '?'}</span>`).join('')}
+      </span>
+    `;
+
+    els.awardsList.innerHTML = C.achievements.map((a) => {
+      const ok = state.achievements.includes(a.id);
+      return `
+        <li class="award-row ${ok ? 'unlocked' : ''}">
+          <span class="award-badge" aria-hidden="true">${ICONS[a.icon] || ICONS.spark}</span>
+          <span>
+            <span class="award-title">${a.title}</span>
+            <span class="award-desc">${ok ? a.unlockedText : a.hint}</span>
+          </span>
+          <span class="award-mark" role="img" aria-label="${ok ? 'Получено' : 'Не получено'}">${ok ? ICONS.check : ''}</span>
+        </li>
+      `;
+    }).join('');
+
+    els.awardsModal.hidden = false;
+    syncModalShellState();
+    els.awardsModal.querySelector('.awards-scroll-body').scrollTop = 0;
+    els.btnCloseAwards.focus({ preventScroll: true });
+  }
+
+  function closeAwardsDialog(restore = true) {
+    resetConfirmUi();
+    els.awardsModal.hidden = true;
+    if (restore && awardsOrigin === 'finale') {
+      els.stationModal.hidden = false;
+      els.stationBody.querySelector('.finale-summary').focus({ preventScroll: true });
+    } else if (restore) {
+      settings.hidden = false;
+      els.btnAwards.focus({ preventScroll: true });
+    }
+    syncModalShellState();
+    world.setPaused(!!restore);
+  }
+
+  els.btnAwards.addEventListener('click', () => {
+    if (!settings.hidden) closeSettings();
+    openAwardsDialog();
+  });
+  els.btnCloseAwards.addEventListener('click', () => closeAwardsDialog());
+  els.btnDoneAwards.addEventListener('click', () => closeAwardsDialog());
+  els.awardsModal.addEventListener('click', (e) => {
+    if (e.target === els.awardsModal) closeAwardsDialog();
+  });
+
+  // Закрытие любой модалки или выход из зала суда по Escape
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || document.getElementById('souvenir').open) return;
+    if (els.appShell.classList.contains('map-open')) { showMap(false); return; }
+    if (!settings.hidden) { closeSettings(); return; }
+    if (!els.awardsModal.hidden) {
+      closeAwardsDialog();
+    } else if (!els.stationModal.hidden) {
+      if (currentSheet === 'welcome') {
+        state.welcomeSeen = true;
+        saveState();
+        showFirstHint();
+      }
+      closeStationSheet();
+    } else if (isInCouncilLocation()) {
+      if (!els.courtDock.hidden && !world.getDebugState().courtLocked) {
+        closeCourtDialog();
+      } else {
+        leaveCouncilLocation();
+      }
+    } else if (isInBoxLocation()) {
+      if (!els.courtDock.hidden) {
+        closeBoxHud();
+      } else {
+        leaveBoxLocation(false);
+      }
+    }
+  });
+
+  // Двухшаговое подтверждение сброса прогресса (защита от случайного тапа!)
+  els.btnReset.addEventListener('click', () => {
+    if (!resetConfirmPending) {
+      resetConfirmPending = true;
+      els.btnReset.textContent = C.ui.resetConfirmBtn;
+      els.btnReset.classList.add('confirming');
+      clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = window.setTimeout(() => resetConfirmUi(), 3600);
+      return;
+    }
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    Object.assign(state, defaultState());
+    state.welcomeSeen = false;
+    userMovedOnce = false;
+    world.setVisited([]);
+    if (isInCouncilLocation() || isInBoxLocation()) {
+      clearCurtainTimers();
+      clearCourtCues();
+      stopTypewriter();
+      els.appShell.classList.remove('in-council','in-box');
+      els.worldStage.classList.remove('court-dialog-open');
+      els.courtDock.hidden = els.courtHeader.hidden = els.boxHeader.hidden = true;
+      els.roomHeader.hidden = els.waypoints.hidden = els.controlsExplore.hidden = false;
+      world.enterLocation('home');
+    }
+    closeAwardsDialog(false);
+    world.resumeAt('cats');
+    updateHud();
+    syncStoryState();
+    openStationSheet('welcome');
+  });
+
+  function closeSettings() {
+    settings.hidden = true;
+    syncModalShellState();
+    world.setPaused(false);
+    settingsBtn.focus({ preventScroll: true });
+  }
+  settingsBtn.addEventListener('click', () => {
+    world.setPaused(true);
+    els.worldHint.hidden = true;
+    settings.hidden = false;
+    els.btnAwards.hidden = !els.gameHud.hidden;
+    document.getElementById('btn-box-play').hidden = !isInBoxLocation() || !els.gameHud.hidden;
+    document.getElementById('guide').textContent = !els.gameHud.hidden
+      ? 'Веди пальцем по полоске внизу. Лови подарки, пропускай пустые миски.'
+      : !els.courtDock.hidden ? (isInCouncilLocation() ? 'Читай реплики над котами и выбирай ответ внизу.' : 'Лови подарки, пропускай миски. После игры нажимай на картинки подарков, чтобы их рассмотреть.')
+      : getStoryState().stage === 5 ? 'Коснись окна, чтобы нарисовать сердечко. Потряси ёлку, чтобы сменить цвет гирлянды. У дивана можно сохранить открытку.'
+      : 'Нажми на пол или зажми стрелку, чтобы идти. На карте можно выбрать место. Рядом с предметом нажми зеленую кнопку.';
+    syncModalShellState();
+    document.getElementById('settings-close').focus({ preventScroll: true });
+  });
+  for (const id of ['settings-close', 'settings-done']) document.getElementById(id).addEventListener('click', closeSettings);
+  settings.addEventListener('click', e => { if (e.target === settings) closeSettings(); });
+  effectsBtn.addEventListener('click', () => {
+    AudioFX.toggleEffects();
+    AudioFX.playBulb(2);
+    updateHud();
+  });
+
+  els.btnMusic.addEventListener('click', () => {
+    AudioFX.toggleMusic();
+    updateHud();
+  });
+
+  els.btnTrack.addEventListener('click', () => {
+    const nextTrack = AudioFX.switchTrack();
+    updateHud();
+    if (nextTrack === 'vivaldi') {
+      const unlocked = unlockAchievement('vivaldi-study');
+      if (!unlocked && !AudioFX.isMuted()) showToast(C.ui.trackSwitchedVivaldi, 2800);
+    } else {
+      if (!AudioFX.isMuted()) showToast(C.ui.trackSwitchedFestive, 2400);
+    }
+  });
+
+  /* ========================================================================
+     Старт приложения
+     ======================================================================== */
+
+  document.title = C.meta.pageTitle;
+  els.roomTitle.textContent = C.ui.roomTitle;
+  buildGarland();
+  initSnow();
+  updateHud();
+  updateActionButton(null);
+  syncStoryState();
+
+  if (!state.welcomeSeen) {
+    openStationSheet('welcome');
+  } else {
+    world.resumeAt(getStoryState().quest || 'finale');
+    if (getStoryState().stage === 5) Keepsakes.greet();
+    showFirstHint();
+  }
+})();

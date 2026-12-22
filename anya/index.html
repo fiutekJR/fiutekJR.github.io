@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta name="robots" content="noindex, nofollow">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fdf8f4">
+  <title>Для Ани · Комната Кошачьего совета</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23c84064'/%3E%3Cg fill='%23fff8f4'%3E%3Ccircle cx='10' cy='12' r='2.5'/%3E%3Ccircle cx='15' cy='9.5' r='2.5'/%3E%3Ccircle cx='20' cy='10.5' r='2.5'/%3E%3Ccircle cx='23.5' cy='14.5' r='2.2'/%3E%3Cpath d='M16 15c-3.5 0-6.5 3-6 6 .4 2 2.4 3 4.3 2.5 1.1-.3 2.3-.3 3.4 0 1.9.5 3.9-.5 4.3-2.5.5-3-2.5-6-6-6Z'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preload" href="assets/room/room-bg.webp" as="image" type="image/webp">
+  <link rel="preload" href="assets/court/court-podium.png" as="image">
+  <link rel="preload" href="assets/room/court-bg.webp"  as="image" type="image/webp">
+  <link rel="preload" href="assets/room/parcel-opening.png" as="image" fetchpriority="low" media="(prefers-reduced-motion: no-preference)">
+  <link rel="preload" href="assets/room/box-bg.webp" as="image" type="image/webp">
+  <link rel="preload" href="assets/court/decree-paper.webp" as="image" type="image/webp">
+  <link rel="preload" href="assets/cats-intro.webp" as="image" type="image/webp">
+  <link rel="preload" href="fonts/PixelifySans.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=67.15">
+  <link rel="stylesheet" href="adventure.css?v=67.20">
+</head>
+<body>
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <button id="welcome-back" hidden aria-live="polite"><img alt=""><b></b><span></span></button>
+    <div id="garland" class="garland" aria-label="Интерактивная новогодняя гирлянда"></div>
+
+    <div class="top-chrome">
+      <header class="hud">
+        <button type="button" id="room-header" class="room-header" aria-description="Открыть карту комнаты" aria-controls="waypoints" aria-expanded="false" title="Карта комнаты">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 5 6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17"/></svg>
+          <span class="objective">
+          <span id="room-title" class="room-title"></span>
+          <span id="visited-pill" class="visited-pill" role="progressbar" aria-label="Сюжет" aria-valuemin="0" aria-valuemax="4"><i></i><i></i><i></i><i></i></span></span>
+        </button>
+        <button type="button" id="place-name" class="place-name" aria-label="Открыть карту" aria-controls="waypoints" aria-expanded="false"></button>
+        <button id="btn-settings" class="hud-btn" aria-label="Меню и настройки" aria-haspopup="dialog"><img src="assets/ui/menu.svg" alt=""></button>
+      </header>
+
+      <div id="court-header" class="court-header" hidden>
+        <button type="button" id="btn-leave-court" class="council-back-btn"><img src="assets/ui/home.svg" alt=""><span>Домой</span></button>
+        <span id="court-status-pill" class="court-status-pill" hidden>Заседание идёт</span>
+        <span class="council-loc-title">Верховный суд</span>
+      </div>
+
+      <!-- Шапка отдельной ходячей локации «Внутри розовой коробки» -->
+      <div id="box-header" class="box-header" hidden>
+        <button type="button" id="btn-leave-box" class="box-back-btn"><img src="assets/ui/home.svg" alt=""><span>Домой</span></button>
+        <span id="box-status-pill" class="box-status-pill">Осмотрено 0/4</span>
+        <button type="button" id="btn-box-play" class="box-play-mini-btn">Играть</button>
+      </div>
+
+      <!-- Шапка мини-игры (заменяет шапку комнаты во время сбора подарков) -->
+      <div id="game-hud" class="game-hud" hidden>
+        <div class="game-hud-top">
+          <div class="game-meter">
+            <div class="game-score-line">
+              <span id="g-score" class="game-score-num">0 / 67</span>
+              <span id="g-combo" class="game-combo-pill" hidden>×2</span>
+              <span id="g-fever" class="game-fever-tag" hidden>ФОРСАЖ ×2</span>
+            </div>
+            <div id="g-progress-track" class="game-progress-track">
+              <div id="g-progress-fill" class="game-progress-fill"></div>
+            </div>
+            <div id="g-fever-track" class="game-fever-track" hidden>
+              <div id="g-fever-fill" class="game-fever-fill"></div>
+            </div>
+          </div>
+          <button type="button" id="btn-exit-game" class="game-exit-btn">В комнату</button>
+        </div>
+        <div id="g-ticker" class="game-ticker">Пломбир: Лови подарки в свою коробку и уклоняйся от пустых мисок!</div>
+      </div>
+    </div>
+
+    <!-- Главная живая 2D-комната -->
+    <main id="world-stage" class="world-stage">
+      <div id="world-wrap" class="world-wrap">
+        <canvas id="world-canvas" class="world-canvas" aria-label="Интерактивная пиксельная новогодняя комната для Ани"></canvas>
+        <div id="world-hint" class="world-hint" hidden>
+          <span>Нажми на котов у окна</span>
+        </div>
+        <div id="game-overlay" class="game-overlay" hidden></div>
+        <!-- Судебный HUD-оверлей ПОВЕРХ нижней части полноэкранного зала суда -->
+        <div id="voices" aria-live="polite"></div>
+        <div id="court-dock" class="court-dock" hidden></div>
+      </div>
+
+      <!-- Быстрая карта-навигатор по 5 точкам комнаты -->
+      <nav id="waypoints" class="waypoints" aria-label="Локации в комнате"></nav>
+
+      <!-- Нижняя панель управления (стрелки+действие в комнате / 1:1 слайдер в мини-игре) -->
+      <div id="controls-explore" class="controls-dock">
+        <div class="dpad-group">
+          <button type="button" id="btn-left" class="dir-btn" aria-label="Идти влево">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          </button>
+          <button type="button" id="btn-right" class="dir-btn" aria-label="Идти вправо">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+        <button type="button" id="btn-action" class="action-btn" data-mode="jump">
+          <span id="btn-action-icon" class="action-icon" aria-hidden="true"></span>
+          <span id="btn-action-label">Прыгнуть</span>
+        </button>
+      </div>
+
+      <div id="controls-game" class="controls-dock controls-game" hidden>
+        <div id="thumb-slider" class="thumb-slider" role="slider" aria-label="Управление мини-Аней в мини-игре" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+          <div class="thumb-rail"></div>
+          <div id="thumb-knob" class="thumb-knob" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg>
+          </div>
+          <span id="thumb-hint" class="thumb-hint">Веди пальцем по полоске</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Чёрный кинематографичный экран перехода в Зал суда -->
+    <div id="scene-curtain" class="scene-curtain" aria-live="polite" hidden></div>
+
+    <!-- Кастомные модальные слои (внутри app-shell, ПОД #fx-layer и #toast!) -->
+    <div id="station-modal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="station-dialog-title" hidden>
+      <div class="modal-card station-card">
+        <div id="station-body" class="station-body"></div>
+      </div>
+    </div>
+
+    <div id="settings" class="modal-layer" role="dialog" aria-labelledby="settings-title" aria-modal="true" hidden>
+      <div class="modal-card preferences">
+        <div class="sheet-head"><h2 id="settings-title">Меню</h2>
+          <button class="dialog-close" id="settings-close" aria-label="Закрыть настройки"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div class="sound-options">
+          <button type="button" id="btn-track" class="hud-btn hud-track" aria-label="Переключить мелодию: Шкатулка или Вивальди Зима" title="Сменить мелодию (Шкатулка / Вивальди)">
+            <span class="hud-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/><path d="M12 4a8 8 0 0 1 6.5 3.4"/></svg>
+            </span>
+            <span id="track-label" class="hud-label">Шкатулка</span>
+          </button>
+
+          <button type="button" id="btn-music" class="hud-btn hud-music" aria-label="Музыка" aria-pressed="false">
+            <span id="music-icon" class="hud-icon" aria-hidden="true"></span>
+            <span id="music-label" class="hud-label">Музыка</span>
+          </button>
+          <button id="btn-effects" aria-pressed="true">Звуки игры</button>
+        </div>
+        <button type="button" id="btn-awards" class="hud-btn hud-awards" aria-label="Открыть достижения и секреты">
+          <span class="hud-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4a2 2 0 0 0 0 4h3"/><path d="M17 6h3a2 2 0 0 1 0 4h-3"/><path d="M12 14v5"/><path d="M8 20h8"/></svg>
+          </span>
+          <span>Достижения</span><span id="awards-count" class="hud-count">0/8</span>
+        </button>
+
+        <h3>Как играть</h3>
+        <p id="guide"></p>
+        <button id="settings-done" class="btn-primary">Продолжить</button>
+      </div>
+    </div>
+
+    <div id="awards-modal"  class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="awards-dialog-title" hidden>
+      <div class="modal-card awards-card">
+        <div class="dialog-head sticky-head">
+          <img src="assets/ui/trophy.svg" alt="">
+          <div>
+            <h2 id="awards-dialog-title">Тайные знаки совета</h2>
+            <p id="awards-summary" class="dialog-sub"></p>
+          </div>
+          <button type="button" id="btn-close-awards" class="dialog-close" aria-label="Закрыть окно достижений">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+
+        <div id="award-progress" aria-hidden="true"></div>
+        <div class="awards-scroll-body">
+          <div id="secret-67-bar" class="secret-67-bar"></div>
+          <button id="secret-note" class="bonus-note" hidden>Открыть секретную записку</button>
+          <ul id="awards-list" class="awards-list"></ul>
+          <button type="button" id="btn-reset-progress" class="link-quiet">Сбросить прогресс</button>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" id="btn-done-awards" class="btn-secondary-sm">Готово</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Тост-уведомление ВСЕГДА поверх карточек и НИКОГДА не закрывает D-pad или гирлянду -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <!-- Салют и искры поверх всего экрана (включая открытые карточки!) -->
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+  <dialog id="souvenir">
+    <article>
+      <button class="dialog-close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <section class="print-view">
+        <h2>На память</h2>
+        <img id="print-photo" alt="Открытка от Витали и Кошачьего совета" hidden>
+        <p id="photo-help" role="status"></p>
+        <a id="save-photo" download="Anya-67.png" hidden>Сохранить открытку</a>
+      </section>
+      <section class="bonus-view">
+        <img src="assets/wax-seal.png" alt="">
+        <h2>Ане, без свидетелей</h2>
+        <p>Ань, тут вообще-то должна была быть ещё одна грамота. Но коты ушли спать, так что дальше я сам.</p>
+        <p>Пока делал эту игру, то и дело представлял, как ты улыбаешься. Особенно когда добавлял Дымку его серьёзную морду.</p>
+        <p>Знаешь, чего мне хочется в новом году? Увидеть с тобой настоящее северное сияние. Зелёное с голубым.</p>
+        <p>А пока я оставил его для тебя за окном этой комнаты.</p>
+        <strong>Обнимаю, Виталя</strong>
+      </section>
+    </article>
+  </dialog>
+  <script src="content.js?v=67.15"></script>
+  <script src="audio.js?v=67.15"></script>
+  <script src="winter.js?v=67.15"></script>
+  <script src="world.js?v=67.21"></script>
+  <script src="keepsakes.js?v=67.20"></script>
+  <script src="app.js?v=67.20"></script>
+</body>
+</html>
