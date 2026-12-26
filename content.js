@@ -288,12 +288,12 @@ window.SITE_CONTENT = {
     beat2SideComment: { actor: 'dymok', speaker: 'Дымок', text: 'Записываю.' },
     beat2Choices: [
       {
-        id: 'snacks', label: 'Кинуть на харизму', say: 'Рыжик, ну отдай Pocky)',
+        id: 'snacks', label: 'Кинуть на харизму', say: 'Рыжик, ну отдай сладости)',
         speaker: 'Пломбир', speakerIdx: 1,
         topBubble: 'Двадцать. Отдавай.',
         sideComment: { actor: 'ryzhik', speaker: 'Рыжик', text: 'Я только понюхал!' },
         reply: 'Зубами?',
-        clause: 'Pocky отдать Ане. Рыжику отойти на два хвоста.'
+        clause: 'Сладости отдать Ане. Рыжику отойти на два хвоста.'
       },
       {
         id: 'supreme', label: 'Подколоть Дымка', say: 'А Дымок сам-то милашка!',

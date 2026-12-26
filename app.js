@@ -1365,7 +1365,7 @@
     els.courtDock.querySelector('.court-next-btn,.court-choice-btn,.roam')?.focus({preventScroll:true});
   }
 
-  function readCourtLines(lines, finalLine, showPanel, icon) {
+  function readCourtLines(lines, panelPrompt, showPanel, icon) {
     let index = 0;
     function advance() {
       const line = lines[index++];
@@ -1381,10 +1381,11 @@
             whisper: line.whisper, tone: line.tone
           });
         }
-        // Варианты выбора появляются вместе с последней репликой.
+        // Варианты ответа открываются по нажатию после последней реплики кота.
         // Если у судьи есть заключительная фраза внизу, она ждёт ещё одного тапа.
-        if (index < lines.length || finalLine) {
-          showCourtPrompt(advance, 'Коснись экрана', index === 1 ? icon : '', line.actor);
+        const prompt = index < lines.length ? 'Коснись экрана' : panelPrompt;
+        if (prompt) {
+          showCourtPrompt(advance, prompt, index === 1 ? icon : '', line.actor);
           return;
         }
       }
@@ -1652,7 +1653,9 @@
 
     els.courtDock.classList.toggle('is-decree', councilStep === 'decree');
     els.courtDock.dataset.step = councilStep;
-    readCourtLines(lines, typeTarget, () => {
+    const hasChoices = ['q1', 'q2', 'appeal', 'hearing'].includes(councilStep);
+    const panelPrompt = hasChoices ? 'Показать ответы' : typeTarget ? 'Коснись экрана' : '';
+    readCourtLines(lines, panelPrompt, () => {
       els.courtDock.innerHTML = html;
       els.courtDock.scrollTop = 0;
       if (typeTarget) {
