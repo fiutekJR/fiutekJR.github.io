@@ -221,7 +221,7 @@
   }
 
   // Сначала Аня произносит выбранную реплику, затем отвечают судьи.
-  // Дополнительного нажатия не требуется. Реплику можно пропустить.
+  // Первое нажатие во время печати раскрывает фразу. Судьи ждут кнопки «Продолжить».
   function sayAnswer(text, face, next) {
     clearCourtCues();
     stopTypewriter();
@@ -229,34 +229,57 @@
     world.setCourtTalking(null);
     world.setCourtWhispering(false);
     const timed = AudioFX.playAnya(text);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'court-box anya-answer';
-    button.setAttribute('aria-label', 'Аня. ' + text + ' Пропустить реплику');
-    button.innerHTML = '<span class="anya-portrait"><img alt=""></span>' +
-      '<span class="anya-words"><b>Аня</b><span></span></span><img src="assets/ui/arrow.svg" alt="">';
-    button.querySelector('.anya-portrait img').src = 'assets/game/mini-anya-' + face + '.png';
-    const line = button.querySelector('.anya-words span');
+    const panel = document.createElement('div');
+    panel.className = 'court-box anya-answer is-typing';
+    panel.innerHTML = '<span class="anya-portrait"><img alt=""></span>' +
+      '<span class="anya-words"><b>Аня</b><span></span></span>' +
+      '<button type="button" class="court-next-btn">Показать целиком</button>';
+    panel.querySelector('.anya-portrait img').src = 'assets/game/mini-anya-' + face + '.png';
+    const line = panel.querySelector('.anya-words span');
+    const button = panel.querySelector('button');
+    button.setAttribute('aria-description', 'Аня. ' + text);
     const keyboard = els.courtDock.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
-    els.courtDock.replaceChildren(button);
+    els.courtDock.replaceChildren(panel);
     els.courtDock.scrollTop = 0;
-    if (keyboard) button.focus({preventScroll:true});
-    const reveal = () => { line.textContent = text.slice(0, timed.visible()); };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      line.textContent = text;
-    } else {
-      reveal();
-      typeTimer = window.setInterval(reveal, 20);
-    }
-    const finish = () => {
-      if (!button.isConnected || !isInCouncilLocation()) return;
-      clearCourtCues();
+    const showFullAnswer = () => {
       stopTypewriter();
-      next();
-      if (keyboard) els.courtDock.querySelector('.court-next-btn,.court-choice-btn')?.focus({preventScroll:true});
+      line.textContent = text;
+      panel.classList.remove('is-typing');
+      button.textContent = 'Продолжить';
     };
-    button.onclick = finish;
-    courtCueTimers.push(window.setTimeout(finish, timed.duration + 170));
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      showFullAnswer();
+    } else {
+      const reveal = () => {
+        const n = timed.visible();
+        if (n >= text.length) showFullAnswer();
+        else line.textContent = text.slice(0, n);
+      };
+      typeTimer = window.setInterval(reveal, 20);
+      reveal();
+    }
+    if (keyboard) button.focus({preventScroll:true});
+    // Если печать закончится между нажатием и отпусканием, это всё ещё «Показать целиком».
+    let pressedWhileTyping = false;
+    const rememberPress = () => { pressedWhileTyping = panel.classList.contains('is-typing'); };
+    button.onpointerdown = rememberPress;
+    button.onkeydown = (event) => {
+      if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) rememberPress();
+    };
+    panel.onclick = (event) => {
+      if (!panel.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
+      if (pressedWhileTyping || panel.classList.contains('is-typing')) {
+        pressedWhileTyping = false;
+        AudioFX.stopAnya();
+        showFullAnswer();
+        return;
+      }
+      if (event.target !== button) return;
+      const focusNext = button.matches(':focus-visible');
+      clearCourtCues();
+      next();
+      if (focusNext) els.courtDock.querySelector('.court-next-btn,.court-choice-btn')?.focus({preventScroll:true});
+    };
   }
 
   function startTypewriter(text, speakerIdx = 0) {
@@ -2241,6 +2264,9 @@
   }
 
   // Обработчики нижней панели (Зал суда И Склад розовой коробки!)
+  els.courtDock.addEventListener('keydown', (e) => {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+  });
   els.courtDock.addEventListener('click', (e) => {
     const actionEl = e.target.closest('[data-court-action]');
     if (!actionEl) return;
@@ -2352,11 +2378,11 @@
       const ch = C.council.beat2Choices.find((c) => c.id === actionEl.dataset.choice);
       if (!ch) return;
       councilReply2 = ch;
-      state.councilChoice = ch.id;
-      state.appealId = null;
-      saveState();
       const rect = actionEl.getBoundingClientRect();
       sayAnswer(ch.label, ch.id === 'supreme' ? 'pout' : 'happy', () => {
+        state.councilChoice = ch.id;
+        state.appealId = null;
+        saveState();
         if (ch.spark67) {
           AudioFX.playBulb(6);
           spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
@@ -2408,9 +2434,11 @@
     } else if (act === 'appeal-answer') {
       const answer = appealCase?.answers.find(item => item.id === actionEl.dataset.choice);
       if (!answer) return;
-      state.appealId = answer.id;
-      saveState();
-      sayAnswer(answer.label, answer.id === 'judge' ? 'blush' : 'happy', () => openCourtDialog('ruling'));
+      sayAnswer(answer.label, answer.id === 'judge' ? 'blush' : 'happy', () => {
+        state.appealId = answer.id;
+        saveState();
+        openCourtDialog('ruling');
+      });
     } else if (act === 'appeal-finish') {
       councilJustStamped = true;
       world.triggerGavelSlam(true);
