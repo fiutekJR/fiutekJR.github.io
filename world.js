@@ -22,54 +22,62 @@ window.RoomWorld = (() => {
   const WALK_SPEED = 152;
   const RUN_SPEED = 310;
 
-  const SPRITE_URLS = {
-    roomBg: 'assets/room/room-bg.webp',
-    courtBg: 'assets/room/court-bg.webp',
-    boxBg: 'assets/room/box-bg.webp',
-    stationCats: 'assets/room/station-cats.png',
-    stationTree: 'assets/room/station-tree.png',
-    stationBox: 'assets/room/station-box.png',
-    stationDresser: 'assets/room/station-dresser.png',
-    stationFinale: 'assets/room/station-finale.png',
-    judgeRyzhik: 'assets/court/judge-ryzhik.png',
-    judgePlombir: 'assets/court/judge-plombir.png',
-    judgeDymok: 'assets/court/judge-dymok.png',
-    judgeRyzhikHappy: 'assets/court/judge-ryzhik-happy.png',
-    judgePlombirHappy: 'assets/court/judge-plombir-happy.png',
-    judgeDymokHappy: 'assets/court/judge-dymok-happy.png',
-    judgePlombirRaise: 'assets/court/judge-plombir-raise.png',
-    judgePlombirSlam: 'assets/court/judge-plombir-slam.png',
-    courtGavel: 'assets/court/court-gavel.png',
-    courtBlock: 'assets/court/court-block.png',
-    courtPodium: 'assets/court/court-podium.png',
-    courtJuryRail: 'assets/court/court-jury-rail.png',
-    juryCat0: 'assets/court/jury-cat-0.png',
-    juryCat1: 'assets/court/jury-cat-1.png',
-    juryCat2: 'assets/court/jury-cat-2.png',
-    juryCat3: 'assets/court/jury-cat-3.png',
-    anyaIdle: 'assets/game/mini-anya.png',
-    anyaBack: 'assets/game/mini-anya-back.png',
-    anyaLetter: 'assets/game/mini-anya-letter.png',
-    anyaContented: 'assets/game/mini-anya-contented.png',
-    anyaShy: 'assets/game/mini-anya-shy.png',
-    anyaBlush: 'assets/game/mini-anya-blush.png',
-    anyaSurprised: 'assets/game/mini-anya-surprised.png',
-    anyaHappy: 'assets/game/mini-anya-happy.png',
-    anyaHop: 'assets/game/mini-anya-hop.png',
-    anyaPatBody: 'assets/game/mini-anya-pat-body.png',
-    anyaPout: 'assets/game/mini-anya-pout.png',
-    anyaCatch: 'assets/game/mini-anya-catch.png',
-    anyaWalk0: 'assets/game/mini-anya-walk-0.png',
-    anyaWalk1: 'assets/game/mini-anya-walk-1.png',
-    anyaWalk2: 'assets/game/mini-anya-walk-2.png',
-    anyaWalk3: 'assets/game/mini-anya-walk-3.png',
-    pocky: 'assets/game/item-pocky.png',
-    sushi: 'assets/game/item-sushi.png',
-    redbull: 'assets/game/item-redbull.png',
-    plushcat: 'assets/game/item-plushcat.png',
-    onepiece: 'assets/game/item-onepiece.png',
-    kitten: 'assets/game/item-kitten.png',
-    bowl: 'assets/game/item-bowl.png'
+  const SCENE_SPRITES = {
+    home: {
+      roomBg: 'assets/room/room-bg.webp',
+      stationCats: 'assets/room/station-cats.png',
+      stationTree: 'assets/room/station-tree.png',
+      stationBox: 'assets/room/station-box.png',
+      stationDresser: 'assets/room/station-dresser.png',
+      stationFinale: 'assets/room/station-finale.png',
+      anyaIdle: 'assets/game/mini-anya.png',
+      anyaContented: 'assets/game/mini-anya-contented.png',
+      anyaShy: 'assets/game/mini-anya-shy.png',
+      anyaBlush: 'assets/game/mini-anya-blush.png',
+      anyaSurprised: 'assets/game/mini-anya-surprised.png',
+      anyaHappy: 'assets/game/mini-anya-happy.png',
+      anyaHop: 'assets/game/mini-anya-hop.png',
+      anyaPatBody: 'assets/game/mini-anya-pat-body.png',
+      anyaPout: 'assets/game/mini-anya-pout.png',
+      anyaCatch: 'assets/game/mini-anya-catch.png',
+      anyaWalk0: 'assets/game/mini-anya-walk-0.png',
+      anyaWalk1: 'assets/game/mini-anya-walk-1.png',
+      anyaWalk2: 'assets/game/mini-anya-walk-2.png',
+      anyaWalk3: 'assets/game/mini-anya-walk-3.png'
+    },
+    court: {
+      courtBg: 'assets/room/court-bg.webp',
+      judgeRyzhik: 'assets/court/judge-ryzhik.png',
+      judgePlombir: 'assets/court/judge-plombir.png',
+      judgeDymok: 'assets/court/judge-dymok.png',
+      judgeRyzhikHappy: 'assets/court/judge-ryzhik-happy.png',
+      judgePlombirHappy: 'assets/court/judge-plombir-happy.png',
+      judgeDymokHappy: 'assets/court/judge-dymok-happy.png',
+      judgePlombirRaise: 'assets/court/judge-plombir-raise.png',
+      judgePlombirSlam: 'assets/court/judge-plombir-slam.png',
+      courtGavel: 'assets/court/court-gavel.png',
+      courtBlock: 'assets/court/court-block.png',
+      courtPodium: 'assets/court/court-podium.png',
+      courtJuryRail: 'assets/court/court-jury-rail.png',
+      juryCat0: 'assets/court/jury-cat-0.png',
+      juryCat1: 'assets/court/jury-cat-1.png',
+      juryCat2: 'assets/court/jury-cat-2.png',
+      juryCat3: 'assets/court/jury-cat-3.png',
+      anyaBack: 'assets/game/mini-anya-back.png'
+    },
+    box: {
+      boxBg: 'assets/room/box-bg.webp',
+      pocky: 'assets/game/item-pocky.png',
+      sushi: 'assets/game/item-sushi.png',
+      redbull: 'assets/game/item-redbull.png',
+      plushcat: 'assets/game/item-plushcat.png',
+      onepiece: 'assets/game/item-onepiece.png',
+      kitten: 'assets/game/item-kitten.png',
+      bowl: 'assets/game/item-bowl.png'
+    },
+    letter: {
+      anyaLetter: 'assets/game/mini-anya-letter.webp'
+    }
   };
 
   // Домашняя комната (5 станций)
@@ -123,7 +131,7 @@ window.RoomWorld = (() => {
   ];
 
   const ITEM_CATALOG = {
-    pocky:    { pts: 4,  size: 44, speed: 126, color: '#e86888', label: '+4 Pocky',       rare: false },
+    pocky:    { pts: 4,  size: 44, speed: 126, color: '#e86888', label: '+4 Сладости',    rare: false },
     sushi:    { pts: 3,  size: 42, speed: 122, color: '#f29566', label: '+3 Мармелад',    rare: false },
     plushcat: { pts: 5,  size: 46, speed: 130, color: '#c84064', label: '+5 Котик!',      rare: false },
     redbull:  { pts: 6,  size: 46, speed: 148, color: '#ff8a5b', label: '×2 ПЕРСИКОВЫЙ!', rare: true, fever: true },
@@ -133,12 +141,11 @@ window.RoomWorld = (() => {
   };
 
   const sprites = {};
-  let preloaded = false;
 
-  function preloadAll() {
-    if (preloaded) return;
-    preloaded = true;
-    Object.entries(SPRITE_URLS).forEach(([k, url]) => {
+  // Подгружаем следующую сцену заранее, не занимая канал на первом экране.
+  function preloadScene(scene) {
+    Object.entries(SCENE_SPRITES[scene]).forEach(([k, url]) => {
+      if (sprites[k]) return;
       const img = new Image();
       let retries = 0;
       img.onerror = () => {
@@ -159,7 +166,7 @@ window.RoomWorld = (() => {
   }
 
   function create(canvas, callbacks = {}) {
-    preloadAll();
+    preloadScene('home');
     const ctx = canvas.getContext('2d');
     const C = window.SITE_CONTENT;
     const AudioFX = window.FestiveAudio;
@@ -174,6 +181,8 @@ window.RoomWorld = (() => {
       mode: 'explore', // 'explore' | 'minigame-story'
       paused: false,
       elapsed: 0,
+      hugUntil: 0,
+      goToSofa: false,
       camX: 320,
       camTargetX: 320,
       arenaCamX: 420,
@@ -375,9 +384,15 @@ window.RoomWorld = (() => {
       // В горизонтальном режиме панель суда стоит сбоку, даже если само полотно уже своей высоты.
       const courtBesidePanel = dialogue && w.location === 'court' && window.matchMedia('(orientation: landscape)').matches;
       if (rect.height <= 500 && (aspect > 1 || courtBesidePanel)) {
-        newViewH = Math.max(VIEW_H, Math.ceil(minWidth / aspect));
+        // При повороте телефона оставляем под ногами место для стрелок и бегунка.
+        // Когда карточка стоит сбоку, пол можно показать до нижнего края.
+        const free = Math.max(rect.height * .6, rect.height - safeBottom - 54);
+        const floor = dialogue ? VIEW_H : Math.ceil(GROUND_Y * rect.height / free);
+        newViewH = Math.max(VIEW_H, floor, Math.ceil(minWidth / aspect));
         newViewW = Math.min(getWorldW(), Math.round(newViewH * aspect));
       }
+      const oldWidth = w.viewW;
+      const oldLeft = w.arenaCamX;
       w.canvasLeft = canvas.offsetLeft;
       w.canvasTop = canvas.offsetTop;
       w.pxWidth = rect.width;
@@ -391,6 +406,18 @@ window.RoomWorld = (() => {
       const ww = getWorldW();
       const arenaCenter = w.location === 'box' ? 391 : 580;
       w.arenaCamX = Math.max(0, Math.min(Math.max(0, ww - newViewW), Math.round(arenaCenter - newViewW / 2)));
+      if (w.mode !== 'explore') {
+        // Аня, цель бегунка и падающие подарки должны остаться в тех же долях экрана.
+        if (w.game.active && oldWidth && oldWidth !== newViewW) {
+          const remap = x => w.arenaCamX + (x - oldLeft) * newViewW / oldWidth;
+          w.player.x = remap(w.player.x);
+          w.game.targetX = remap(w.game.targetX);
+          for (const item of w.game.items) item.x = remap(item.x);
+          for (const item of w.game.suckedItems) item.x = remap(item.x);
+        }
+        w.camX = w.camTargetX = w.arenaCamX;
+        return;
+      }
       const focusX = (w.location === 'court' && w.court.dialogOpen)
         ? (w.court.camPanTimer > 0 && w.court.camPanX !== null ? w.court.camPanX : COURT_PODIUM.x)
         : w.location === 'home' ? homeFocus(w.player) : w.player.x;
@@ -655,6 +682,9 @@ window.RoomWorld = (() => {
     }
 
     function enterLocation(loc, opts = {}) {
+      preloadScene(loc);
+      w.hugUntil = 0;
+      w.goToSofa = false;
       w.player.landAudibly = false;
       clearPat();
       w.player.idleTime = .4;
@@ -778,7 +808,6 @@ window.RoomWorld = (() => {
     function setPaused(flag) {
       w.paused = Boolean(flag);
       if (w.paused) AudioFX.stopAnya();
-      if (flag) { w.hugUntil = 0; w.goToSofa = false; }
       if (w.paused) {
         w.holdLeft = false;
         w.holdRight = false;
@@ -1101,7 +1130,7 @@ window.RoomWorld = (() => {
     function showPat(reaction) {
       if (patSprite !== reaction.sprite) {
         patSprite = reaction.sprite;
-        canvas.parentElement.style.setProperty('--pat-face', 'url("' + SPRITE_URLS[patSprite] + '")');
+        canvas.parentElement.style.setProperty('--pat-face', 'url("' + sprites[patSprite].src + '")');
       }
       patUntil = w.elapsed + 1.85;
       patLabel.hidden = false;
@@ -1520,6 +1549,8 @@ window.RoomWorld = (() => {
 
     function update(dt) {
       w.elapsed += dt;
+      // Пока открыто меню, сохраняем и объятие с письмом, и путь к дивану.
+      if (w.paused && w.hugUntil) w.hugUntil += dt;
 
       if (w.snowGustTimer > 0) w.snowGustTimer = Math.max(0, w.snowGustTimer - dt);
       const gustMult = w.snowGustTimer > 0 ? 2.6 : 1;
@@ -1671,7 +1702,7 @@ window.RoomWorld = (() => {
 
       if (w.paused) return;
 
-      if (w.hugUntil && (w.holdLeft || w.holdRight || w.tapTargetX !== null || w.location !== 'home')) {
+      if (w.hugUntil && (w.holdLeft || w.holdRight || w.keys.left || w.keys.right || w.tapTargetX !== null || w.location !== 'home')) {
         w.hugUntil = 0;
         w.goToSofa = false;
       }
@@ -3246,6 +3277,11 @@ window.RoomWorld = (() => {
     let lastTs = performance.now();
 
     function loop(ts) {
+      // За меню и письмом продолжаем рисовать только спокойное движение фона.
+      if (w.paused && ts - lastTs < 1000 / 15) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
       update(dt);
@@ -3276,6 +3312,8 @@ window.RoomWorld = (() => {
       resumeAt: id => {
         const st = STATION_DEFS.find(item => item.id === id);
         if (!st) return;
+        w.hugUntil = 0;
+        w.goToSofa = false;
         w.player.x = st.x + st.stopOffset;
         w.player.facing = st.stopOffset < 0 ? 1 : -1;
         w.player.vx = 0;
@@ -3373,5 +3411,5 @@ window.RoomWorld = (() => {
     };
   }
 
-  return { create, preloadAll, STATION_DEFS };
+  return { create, preloadScene, STATION_DEFS };
 })();

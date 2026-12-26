@@ -360,7 +360,41 @@ html, body,.app-shell { overflow:clip; }
   #court-dock .court-choice-btn {min-height:46px;font-size:13px;}
   .voice {font-size:13px;}
   .app-shell .court-dock {left:auto;}
+  .app-shell {--safe-bottom:max(6px,env(safe-area-inset-bottom));}
+  .app-shell .controls-game {bottom:var(--safe-bottom);}
   .app-shell .controls-game .thumb-slider {height:48px;}
+  .app-shell:is(.in-box,.in-council) .world-stage:not(.court-dialog-open) .world-canvas {
+    /* 782 / 408 — ширина зала до линии пола. */
+    max-width:min(177svh,calc((100svh - var(--safe-bottom) - 54px) * 1.9167));
+  }
+  .app-shell .game-hud {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;
+    align-items:center;column-gap:9px;padding-block:0;border-width:7px;
+  }
+  .app-shell .game-hud-top {display:contents;}
+  .app-shell .game-hud .game-exit-btn {grid-column:3;grid-row:1;}
+  .app-shell .game-hud .game-ticker {grid-column:2;grid-row:1;line-height:1.2;}
+  .app-shell .game-hud .game-score-num {font-size:16px;}
+  .app-shell .game-hud .game-combo-pill,.app-shell .game-fever-tag {padding-inline:3px;}
+  .how-catch {border-width:10px;padding:2px 3px 0;}
+  .how-catch h3 {font-size:clamp(16px,2.4vw,20px);line-height:1.05;}
+  .how-catch p {font-size:13px;margin:4px 0 0;}
+  .how-catch .guide-items {grid-template-columns:1.1fr 1fr;margin:5px 0 7px;}
+  .how-catch .guide-items>div {min-width:0;}
+  .how-catch .samples {height:clamp(28px,10svh,42px);}
+  .how-catch .samples img {width:min(32%,40px);height:100%;}
+  .how-catch .samples img:only-child {width:48px;}
+  .how-catch .guide-items strong {font-size:clamp(13px,2.1vw,16px);line-height:1.15;gap:2px;}
+  .how-catch .guide-items strong svg {width:14px;height:14px;}
+  .how-catch .pixel-main {min-height:44px;font-size:16px;}
+  .how-catch .parcel-skip {font-size:13px;}
+  #game-overlay {padding:6px;overflow:auto;align-items:safe center;}
+  #game-overlay .game-result-card {border-width:10px;padding:4px 9px 0;gap:3px;}
+  #game-overlay .game-result-card h3 {font-size:19px;}
+  #game-overlay .game-result-card p {margin:2px 0 4px;line-height:1.27;}
+  #game-overlay .game-stats-row {margin:0 0 4px;}
+  #game-overlay .btn-primary {min-height:44px;font-size:17px;}
+  #game-overlay .prize {max-height:12svh;}
   .inspection {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:7px;padding-block:2px;}
   .inspection h3,.inspection .gift-list,.inspection p,.inspection .secret-coord-btn,.inspection .pixel-main:last-child {grid-column:1/-1;}
   .inspection h3 {font-size:18px;padding-inline:20px;}
@@ -369,6 +403,16 @@ html, body,.app-shell { overflow:clip; }
   .inspection .secret-coord-btn {justify-self:center;margin:0 0 5px;}
   .inspection .pixel-main {min-height:44px;font-size:15px;line-height:1;}
   .inspection .parcel-skip {font-size:13px;}
+}
+@media(max-height:315px) and (orientation:landscape) {
+  #court-dock .court-choice-btn {min-height:44px;border-width:5px;gap:5px;grid-template-columns:32px 1fr 14px;}
+  #court-dock .reply-art {width:32px;height:30px;}
+  #court-dock .reply-art img {max-height:30px;max-width:31px;}
+  #court-dock [data-choice=pass] .reply-art img {max-height:none;}
+  #court-dock .court-choices {gap:3px;}
+  .how-catch h3,#game-overlay .game-result-card .prize {display:none;}
+  .how-catch .guide-items {margin:2px 0 4px;}
+  .how-catch .guide-items strong {margin-top:0;}
 }
 @media(max-height:500px) and (orientation:landscape) and (max-width:740px) {
   .inspection {border-width:10px;padding:0 3px;column-gap:4px;}
@@ -889,13 +933,13 @@ html, body,.app-shell { overflow:clip; }
 
 /* Christmas invitation */
 #station-modal.invitation {
- background:#573221 url('assets/room/parcel-opening.png') center bottom/100% auto no-repeat;
+ background:#573221 url('assets/room/parcel-opening.webp') center bottom/100% auto no-repeat;
  isolation:isolate; padding:max(min(15svh,120px),env(safe-area-inset-top)) 10px max(12px,env(safe-area-inset-bottom));
 }
 #station-modal.invitation::before {
  content:"";position:absolute;inset:0;z-index:-1;
  background:linear-gradient(transparent 14%,#40201999 28%,#351a14b3 80%,#351a1433),
- url('assets/room/parcel-opening.png') center 5%/100% auto no-repeat;
+ url('assets/room/parcel-opening.webp') center 5%/100% auto no-repeat;
 }
 .invitation .station-card.modal-card {
  border:12px solid transparent;border-image:var(--paper) 6 fill / 15px; background:none;
@@ -918,7 +962,31 @@ html, body,.app-shell { overflow:clip; }
 .invitation .cat-hit:last-child .kitten-name {background:#33566a;}
 .kitten-name.petted::before {content:'';width:13px;height:11px;background:url('assets/ui/blue-heart.svg') center/contain no-repeat;}
 .invitation .photo-bar {padding:10px 0 0;}
-.invitation .photo-tap-hint {font:500 13px var(--font-body);}
+.invitation #kitten-progress {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  color:#32586b;font:600 clamp(13px,3.55vw,15px)/1.25 var(--font-body);
+}
+#kitten-progress b {
+  color:#24485a;background:#d3edfa;box-shadow:inset 0 0 0 1px #74afcb;
+  padding:1px 6px 2px;border-radius:4px;font:700 14px/1.1 var(--pixel);
+}
+.invitation #kitten-progress.ready {color:#215947;}
+#kitten-progress.ready b {color:#1e513e;background:#d9eed7;box-shadow:inset 0 0 0 1px #75ae8e;}
+.app-shell .invitation .btn-primary:disabled {
+  border-image-source:var(--cream);background:none;box-shadow:none;
+  color:#76573f;opacity:1;cursor:default;transform:none;
+}
+.invitation .btn-primary:disabled svg:last-child,
+.invitation .btn-primary:enabled .entry-lock {display:none;}
+@media (prefers-reduced-motion:no-preference) {
+  .invitation .btn-primary:enabled {animation:entry-ready .35s ease-out;}
+  @keyframes entry-ready {50%{transform:translateY(-3px);}}
+}
+.invitation .photo-frame.missing-photo {background:#ffe5b6;}
+.invitation .missing-photo .cat-hit {background:var(--kitten) center 30%/94% auto no-repeat;}
+.invitation .missing-photo .cat-hit:nth-child(1) {--kitten:url('assets/court/judge-ryzhik.png');}
+.invitation .missing-photo .cat-hit:nth-child(2) {--kitten:url('assets/court/judge-plombir.png');}
+.invitation .missing-photo .cat-hit:nth-child(3) {--kitten:url('assets/court/judge-dymok.png');}
 .invitation .summons p {margin:0 auto 9px;font:400 clamp(15px,1.99svh,17px)/1.43 var(--font-body);max-width:32ch;}
 .invitation .summons .signed {display:flex;align-items:center;justify-content:center;gap:12px;font:700 clamp(24px,3.5svh,30px)/1.1 var(--font-hand);}
 .invitation .signed img {width:clamp(36px,6svh,54px);filter:drop-shadow(0 3px 2px #62252045);transform:rotate(9deg);}

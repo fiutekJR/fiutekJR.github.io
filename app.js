@@ -120,6 +120,7 @@
       roomCompleteCelebrated: false,
       photoDate: null,
       councilChoice: null,
+      pendingCouncilChoice: null,
       appealId: null,
       appealCompleted: false,
       gameCompleted: false,
@@ -131,7 +132,7 @@
       pattedCats: [],
       noteEarned: false,
       totalCatTaps: 0,
-      catQuoteIndex: [0, 0, 0],
+      catQuoteIndex: {},
       treeShakes: 0,
       bulbTaps: 0,
       litBulbs: [],
@@ -145,7 +146,12 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
       const data = JSON.parse(raw);
-      const saved = { ...defaultState(), ...data };
+      const defaults = defaultState();
+      const saved = { ...defaults, ...data, catQuoteIndex: {} };
+      // Повреждение одного списка не должно блокировать вход или сбрасывать остальной прогресс.
+      for (const [key, value] of Object.entries(defaults)) {
+        if (Array.isArray(value) && !Array.isArray(saved[key])) saved[key] = value;
+      }
       // Раньше записку можно было получить прямо в финале, погладив каждого котёнка
       // или собрав три награды. Оставляем доступ тем, кто уже его получил.
       if (data.noteEarned === undefined && saved.letterOpen) {
@@ -161,6 +167,7 @@
 
   const state = loadState();
   let currentSheet = null;
+  let backRequest = null;
   let currentNear = null;
   let toastTimer = null;
   let bubbleTimer = null;
@@ -209,18 +216,18 @@
   }
 
   function finishCurtainNow() {
+    // Касание во время перехода завершает его ровно один раз.
+    if (!curtainFinishCb) return;
     clearCurtainTimers();
-    if (curtainFinishCb) {
-      const cb = curtainFinishCb;
-      curtainFinishCb = null;
-      cb();
-    }
+    const cb = curtainFinishCb;
+    curtainFinishCb = null;
+    cb();
     if (els.sceneCurtain) {
       els.sceneCurtain.classList.remove('visible');
       curtainTimers.push(window.setTimeout(() => {
         els.sceneCurtain.hidden = true;
         els.sceneCurtain.className = 'scene-curtain quick-fade';
-    els.sceneCurtain.innerHTML = '';
+        els.sceneCurtain.innerHTML = '';
       }, 240));
     }
   }
@@ -372,6 +379,7 @@
         roomCompleteCelebrated: state.roomCompleteCelebrated,
         photoDate: state.photoDate,
         councilChoice: state.councilChoice,
+        pendingCouncilChoice: state.pendingCouncilChoice,
         appealId: state.appealId,
         appealCompleted: state.appealCompleted,
         gameCompleted: state.gameCompleted,
@@ -688,14 +696,22 @@
     let width = 0;
     let height = 0;
     let flakes = [];
+    let snowFrame;
 
     function resize() {
+      // На телефоне комната полностью закрывает декоративный снег за её рамкой.
+      cancelAnimationFrame(snowFrame);
+      if (els.appShell.offsetWidth >= innerWidth && els.appShell.offsetHeight >= innerHeight) {
+        canvas.width = canvas.height = 0;
+        return;
+      }
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = window.innerWidth;
       height = window.innerHeight;
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      snowFrame = requestAnimationFrame(frame);
       const count = width < 640 ? 40 : 72;
       flakes = Array.from({ length: count }, () => {
         const layer = Math.random();
@@ -728,17 +744,52 @@
         ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha.toFixed(2)})`;
         ctx.fill();
       }
-      if (!reduced) requestAnimationFrame(frame);
+      if (!reduced) snowFrame = requestAnimationFrame(frame);
     }
 
     resize();
-    window.addEventListener('resize', () => { resize(); buildGarland(); if (reduced) frame(0); });
-    requestAnimationFrame(frame);
+    window.addEventListener('resize', resize);
   }
 
   /* ========================================================================
      Кликабельные котики на фотографиях внутри карточек
      ======================================================================== */
+
+  function remainingKittens() {
+    return C.cats.filter(cat => !state.pattedCats.includes(cat.id));
+  }
+
+  function refreshInvitation() {
+    const waiting = remainingKittens();
+    const hint = els.stationBody.querySelector('#kitten-progress');
+    const enter = els.stationBody.querySelector('[data-sheet-action="enter-room"]');
+    const ready = waiting.length === 0;
+    const label = ready ? 'Все трое мурчат' : waiting.length === 1 ? 'Остался ' + waiting[0].name
+      : waiting.length === 2 ? 'Погладь ещё двоих' : 'Погладь котят на фото';
+    hint.querySelector('span').textContent = label;
+    hint.querySelector('b').textContent = (C.cats.length - waiting.length) + '/' + C.cats.length;
+    hint.classList.toggle('ready', ready);
+    enter.disabled = !ready;
+    if (ready) World.preloadScene('court');
+    for (const button of els.stationBody.querySelectorAll('.cat-hit')) {
+      const pet = state.pattedCats.includes(C.cats[button.dataset.catIndex].id);
+      button.setAttribute('aria-pressed', String(pet));
+      button.querySelector('.kitten-name').classList.toggle('petted', pet);
+    }
+  }
+
+  function enterRoom() {
+    if (currentSheet !== 'welcome' || remainingKittens().length) return;
+    state.welcomeSeen = true;
+    saveState();
+    if (!AudioFX.isMuted() && !AudioFX.isPlaying()) {
+      AudioFX.startMusic();
+      updateHud();
+    }
+    closeStationSheet();
+    showFirstHint();
+    window.setTimeout(waveGarland, 260);
+  }
 
   function renderCatPhoto(sceneKey, imgSrc, imgAlt, caption) {
     const showHint = state.totalCatTaps === 0;
@@ -751,14 +802,18 @@
             ${C.cats.map((cat, idx) => `
               <button type="button" class="cat-hit" data-cat-index="${idx}"
                 aria-label="Погладить котёнка: ${cat.name} (${cat.role})">
-                ${sceneKey === 'intro' ? `<span class="kitten-name ${state.pattedCats.includes(cat.id) ? 'petted' : ''}">${cat.name}</span>` : ''}
+                ${sceneKey === 'intro' ? `<span class="kitten-name">${cat.name}</span>` : ''}
               </button>
             `).join('')}
           </div>
         </div>
         <figcaption class="photo-bar">
-          <span class="photo-caption-pill">${caption}</span>
-          <span class="photo-tap-hint">${showHint ? petHint : `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`}</span>
+          ${sceneKey === 'intro' ? `
+            <span class="photo-tap-hint" id="kitten-progress" role="status" aria-atomic="true">
+              <span></span><b></b>
+            </span>` : `
+            <span class="photo-caption-pill">${caption}</span>
+            <span class="photo-tap-hint">${showHint ? petHint : `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`}</span>`}
         </figcaption>
       </figure>
     `;
@@ -775,7 +830,26 @@
     heart.addEventListener('animationend', () => heart.remove(), { once: true });
   }
 
-  // Одно поглаживание даёт одну реплику. Вертикальный жест оставляем прокрутке.
+  // На приглашении одним движением можно погладить весь ряд. Учитываем даже
+  // котёнка посередине, если браузер прислал только начало и конец быстрого жеста.
+  function strokeKittens(gesture, event) {
+    const row = gesture.btn.parentElement;
+    const bounds = row.getBoundingClientRect();
+    const buttons = row.children;
+    if (!bounds.width || !buttons.length) return;
+    const index = Math.max(0, Math.min(buttons.length - 1,
+      Math.floor((event.clientX - bounds.left) * buttons.length / bounds.width)));
+    const from = gesture.last;
+    const step = index >= from ? 1 : -1;
+    for (let i = from; i !== index + step; i += step) {
+      if (gesture.petted.has(i)) continue;
+      gesture.petted.add(i);
+      handleCatTap(buttons[i], 'intro', event);
+    }
+    gesture.last = index;
+  }
+
+  // Вертикальный жест оставляем прокрутке.
   let stroke = null;
   let strokedButton = null;
   els.stationBody.addEventListener('pointerdown', e => {
@@ -785,6 +859,10 @@
     const btn = e.target.closest('.cat-hit');
     if (!btn) return;
     stroke = { btn, id: e.pointerId, x: e.clientX, y: e.clientY, hearts: 0 };
+    if (currentSheet === 'welcome') {
+      stroke.last = Number(btn.dataset.catIndex);
+      stroke.petted = new Set();
+    }
   });
   els.stationBody.addEventListener('pointermove', e => {
     if (!stroke || e.pointerId !== stroke.id) return;
@@ -800,6 +878,7 @@
     const r = frame.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     if (x < 0 || x > r.width || y < 0 || y > r.height) return;
+    if (stroke.petted) strokeKittens(stroke, e);
     floatPetHeart(frame, x, y, stroke.hearts % 2 === 1);
     stroke.hearts++;
     stroke.x = e.clientX;
@@ -807,29 +886,44 @@
   });
   els.stationBody.addEventListener('pointerup', e => {
     if (!stroke || e.pointerId !== stroke.id) return;
-    const { btn, hearts } = stroke;
+    const gesture = stroke;
+    const { btn, hearts } = gesture;
     stroke = null;
-    if (!hearts) return;
+    if (!btn.isConnected) return;
+    const dx = Math.abs(e.clientX - gesture.x);
+    if (!hearts && !(gesture.petted && dx >= 12 && dx > Math.abs(e.clientY - gesture.y))) return;
     strokedButton = btn;
-    handleCatTap(btn, btn.closest('.photo-card').dataset.catScene, e);
+    if (gesture.petted) {
+      const frame = btn.closest('.photo-frame').getBoundingClientRect();
+      if (e.clientY >= frame.top && e.clientY <= frame.bottom) strokeKittens(gesture, e);
+    } else {
+      handleCatTap(btn, btn.closest('.photo-card').dataset.catScene, e);
+    }
   });
   els.stationBody.addEventListener('pointercancel', () => { stroke = null; });
+
+  // Поглаживания на приглашении не должны пропускать первые шутки в суде и на диване.
+  function nextCatQuote(cat, scene) {
+    const quotes = cat.quotes[scene] || cat.quotes.intro;
+    const key = scene + '-' + cat.id;
+    const index = state.catQuoteIndex[key] || 0;
+    state.catQuoteIndex[key] = (index + 1) % quotes.length;
+    return quotes[index];
+  }
 
   function handleCatTap(btn, sceneKey, event) {
     const idx = Number(btn.dataset.catIndex);
     const cat = C.cats[idx];
     if (!cat) return;
-    btn.querySelector('.kitten-name')?.classList.add('petted');
     const wrap = btn.closest('.photo-card');
-    const quotes = cat.quotes[sceneKey] || cat.quotes.intro;
-    const line = quotes[state.catQuoteIndex[idx] % quotes.length];
-    state.catQuoteIndex[idx] += 1;
+    const line = nextCatQuote(cat, sceneKey);
     state.totalCatTaps += 1;
     if (!state.pattedCats.includes(cat.id)) state.pattedCats.push(cat.id);
     saveState();
 
     const hintEl = wrap.querySelector('.photo-tap-hint');
-    if (hintEl) hintEl.textContent = `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`;
+    if (sceneKey === 'intro') refreshInvitation();
+    else if (hintEl) hintEl.textContent = `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`;
 
     const frame = btn.closest('.photo-frame');
     const faceX = frame.clientWidth * [.2, .5, .8][idx];
@@ -861,9 +955,9 @@
       wrap.classList.remove('has-bubble');
     }, 3400);
 
-    if (state.pattedCats.length === C.cats.length) {
-      // Когда на фото появляется кнопка записки, не закрываем поздравление уведомлением.
-      unlockAchievement('all-cats', { toast: sceneKey !== 'finale' });
+    if (!remainingKittens().length) {
+      // На приглашении уже видно, что вход открыт, а в финале оставляем фото в центре внимания.
+      unlockAchievement('all-cats', { toast: sceneKey !== 'intro' && sceneKey !== 'finale' });
     } else if (sceneKey === 'finale') refreshFinale();
     if (state.totalCatTaps === 6) {
       showToast(C.surprises.sixTapsWhisper, 2500);
@@ -893,6 +987,7 @@
   }
 
   function showFirstHint() {
+    if (!state.councilChoice) World.preloadScene('court');
     if (state.councilChoice || userMovedOnce || state.hintSeen) return;
     els.worldHint.hidden = false;
     state.hintSeen = true;
@@ -903,6 +998,8 @@
   function syncStoryState() {
     const story = getStoryState();
     const boxDone = state.gameCompleted || state.boxUnlocked;
+    if (state.welcomeSeen && story.quest === 'box') World.preloadScene('box');
+    if (story.quest === 'letter') World.preloadScene('letter');
     const coolLights = Boolean(state.treeShakes % 2);
     els.garland.classList.toggle('frost-lights', coolLights);
     world.setStoryState({
@@ -934,6 +1031,7 @@
     els.appShell.classList.toggle('map-open', open);
     for (const btn of [els.roomHeader, placeBtn]) btn.setAttribute('aria-expanded', String(open));
     if (open) els.worldHint.hidden = true;
+    syncBackRequest();
   }
   placeBtn.innerHTML = els.roomHeader.querySelector('svg').outerHTML + '<span>Карта</span>';
   for (const btn of [els.roomHeader, placeBtn]) {
@@ -944,6 +1042,7 @@
   }, true);
 
   function renderWaypoints() {
+    syncBackRequest();
     const story = getStoryState();
     els.roomTitle.textContent = story.goalLabel;
     els.visitedPill.setAttribute('aria-valuenow', story.stage - 1);
@@ -1096,7 +1195,8 @@
         onWalkInDone: () => {
           world.triggerGavelSlam(false);
           courtCueTimers.push(window.setTimeout(() => {
-            openCourtDialog('q1');
+            councilReply2 = C.council.beat2Choices.find(ch => ch.id === state.pendingCouncilChoice);
+            openCourtDialog(councilReply2 ? 'r2' : 'q1');
           }, 360));
         }
       });
@@ -1112,6 +1212,7 @@
   }
 
   function enterCouncilLocation() {
+    World.preloadScene('court');
     AudioFX.prepareScene('court');
     if (!els.stationModal.hidden) closeStationSheet();
     clearCurtainTimers();
@@ -1162,6 +1263,23 @@
     }, 1750));
   }
 
+  function returnWithFade(doReturn) {
+    // Останавливаем вход в зал до затемнения, иначе за это время может начаться диалог.
+    world.setPaused(true);
+    if (!els.sceneCurtain || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doReturn();
+      return;
+    }
+    curtainFinishCb = doReturn;
+    els.sceneCurtain.className = 'scene-curtain quick-fade';
+    els.sceneCurtain.innerHTML = '';
+    els.sceneCurtain.hidden = false;
+    requestAnimationFrame(() => {
+      if (curtainFinishCb === doReturn) els.sceneCurtain.classList.add('visible');
+    });
+    curtainTimers.push(window.setTimeout(finishCurtainNow, 210));
+  }
+
   function leaveCouncilLocation() {
     clearCurtainTimers();
     clearCourtCues();
@@ -1192,23 +1310,7 @@
 
     };
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || !els.sceneCurtain) {
-      doReturn();
-      return;
-    }
-
-    els.sceneCurtain.className = 'scene-curtain quick-fade';
-    els.sceneCurtain.innerHTML = '';
-    els.sceneCurtain.hidden = false;
-    requestAnimationFrame(() => els.sceneCurtain.classList.add('visible'));
-    curtainTimers.push(window.setTimeout(() => {
-      doReturn();
-      els.sceneCurtain.classList.remove('visible');
-      curtainTimers.push(window.setTimeout(() => {
-        els.sceneCurtain.hidden = true;
-      }, 240));
-    }, 210));
+    returnWithFade(doReturn);
   }
 
   /* ========================================================================
@@ -1239,7 +1341,7 @@
         <h3>${C.story.boxQuestTitle}</h3>
         <p>${C.story.boxQuestSub}</p>
         <div class="guide-items">
-          <div><div class="samples"><img src="assets/game/item-pocky.png" alt="Pocky"><img src="assets/game/item-plushcat.png" alt="Котик"><img src="assets/game/item-sushi.png" alt="Мармелад"></div>
+          <div><div class="samples"><img src="assets/game/item-pocky.png" alt="Сладости"><img src="assets/game/item-plushcat.png" alt="Котик"><img src="assets/game/item-sushi.png" alt="Мармелад"></div>
             <strong>${ICONS.check} Лови</strong></div>
           <div><div class="samples"><img src="assets/game/item-bowl.png" alt="Миска"></div>
             <strong>${ICONS.close} Пропускай</strong></div>
@@ -1322,6 +1424,7 @@
   }
 
   function enterBoxLocation() {
+    World.preloadScene('box');
     AudioFX.prepareScene('box');
     if (!els.stationModal.hidden) closeStationSheet();
     clearCurtainTimers();
@@ -1339,7 +1442,7 @@
     els.sceneCurtain.className = 'scene-curtain theme-box';
     els.sceneCurtain.innerHTML = `
       <div class="parcel-picture" aria-hidden="true">
-        <img src="assets/room/parcel-opening.png" alt="">
+        <img src="assets/room/parcel-opening.webp" alt="">
         <div class="parcel-light"></div>
         ${[[43,58],[53,57],[59,55],[36,53],[49,61],[68,56],[30,60],[56,58]].map(([x,y],i)=>
           `<i style="left:${x}%;top:${y}%;animation-delay:${i*115}ms"></i>`).join('')}
@@ -1386,23 +1489,7 @@
       }
     };
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || !els.sceneCurtain) {
-      doReturn();
-      return;
-    }
-
-    els.sceneCurtain.className = 'scene-curtain quick-fade';
-    els.sceneCurtain.innerHTML = '';
-    els.sceneCurtain.hidden = false;
-    requestAnimationFrame(() => els.sceneCurtain.classList.add('visible'));
-    curtainTimers.push(window.setTimeout(() => {
-      doReturn();
-      els.sceneCurtain.classList.remove('visible');
-      curtainTimers.push(window.setTimeout(() => {
-        els.sceneCurtain.hidden = true;
-      }, 240));
-    }, 210));
+    returnWithFade(doReturn);
   }
 
   function handleCourtPetJudge(catIdx, clientX, clientY) {
@@ -1410,13 +1497,10 @@
     if (!cat) return;
     if (!state.pattedCats.includes(cat.id)) state.pattedCats.push(cat.id);
     state.totalCatTaps += 1;
-    const quotes = cat.quotes.council || cat.quotes.intro;
-    const qIdx = state.catQuoteIndex[catIdx] % quotes.length;
-    state.catQuoteIndex[catIdx] += 1;
     saveState();
 
     if (els.courtDock.hidden) {
-      world.addCourtBubble(actorKeyByIdx(catIdx), quotes[qIdx], { duration: 4.8, speaker: cat.name, tone: 'pet' });
+      world.addCourtBubble(actorKeyByIdx(catIdx), nextCatQuote(cat, 'council'), { duration: 4.8, speaker: cat.name, tone: 'pet' });
     } else {
       AudioFX.playCatVoice(catIdx, 'pet');
     }
@@ -1532,9 +1616,8 @@
     typingAtPress = null;
     if (!isInCouncilLocation() || els.courtDock.hidden || !settings.hidden ||
         !els.awardsModal.hidden || !els.stationModal.hidden) return;
-    // Под пальцем вместо «Дальше» иногда появляется вариант ответа.
-    // Игнорируем только второй тап в том же месте при смене панели.
-    if (e.detail && lastPromptTap && target?.matches('.court-choice-btn,.court-paths button') &&
+    // После «Дальше» или «К решению» под пальцем может оказаться ответ или «Суд заново».
+    if (e.detail && lastPromptTap && target?.matches('.court-choice-btn,.court-paths button,.verdict-options button') &&
         e.timeStamp - lastPromptTap.time < 260 &&
         Math.hypot(e.clientX - lastPromptTap.x, e.clientY - lastPromptTap.y) < 32) {
       e.preventDefault();
@@ -1544,7 +1627,7 @@
     if (target && !target.matches('.court-next-btn')) return;
     const next = courtTapAction();
     if (!next) return;
-    if (e.detail && next.classList.contains('court-tap')) {
+    if (e.detail && next.matches('.court-tap,[data-court-action="appeal-finish"]')) {
       lastPromptTap = { time:e.timeStamp, x:e.clientX, y:e.clientY };
     }
     if (cancelCourtRoll || revealLine || (pressed && pressed === els.courtDock.firstElementChild)) {
@@ -1830,7 +1913,8 @@
           <p>${C.world.welcomeBody}</p>
           <div class="signed">Кошачий совет<img src="assets/wax-seal.png" alt=""></div>
         </section>
-        <button type="button" class="btn-primary" data-sheet-action="enter-room">
+        <button type="button" class="btn-primary" data-sheet-action="enter-room" aria-describedby="kitten-progress" disabled>
+          <svg class="entry-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
           ${C.world.welcomeCta}${ICONS.arrowRight}
         </button>`;
     } else if (kind === 'box-quest') {
@@ -2038,6 +2122,15 @@
     }
 
     els.stationBody.innerHTML = html;
+    if (kind === 'welcome') {
+      refreshInvitation();
+      // При сбое сети оставляем на карточке трёх узнаваемых котят и их имена.
+      const photo = els.stationBody.querySelector('.photo-frame img');
+      photo.onerror = () => {
+        photo.hidden = true;
+        photo.parentElement.classList.add('missing-photo');
+      };
+    }
     if (kind === 'finale') bindNoteButton(els.stationBody.querySelector('.bonus-note'));
     refreshFinale();
   }
@@ -2046,7 +2139,10 @@
     // Одна тема сопровождает конверт, прогулку к дивану и саму открытку.
     if (kind === 'letter' || kind === 'finale') AudioFX.setScene('letter');
     if (kind === 'welcome') AudioFX.setScene('home');
-    if (kind === 'letter') hideToast();
+    if (kind === 'letter') {
+      World.preloadScene('letter');
+      hideToast();
+    }
     world.setPaused(true);
     world.clearBubble();
     els.stationBody.classList.remove('envelope-opening');
@@ -2351,10 +2447,11 @@
     }
   });
 
-  els.btnExitGame.addEventListener('click', () => {
+  function exitMiniGame() {
     world.stopMiniGame();
     if (isInBoxLocation() && !state.boxUnlocked && !state.gameCompleted) openBoxIntroHud();
-  });
+  }
+  els.btnExitGame.addEventListener('click', exitMiniGame);
 
   els.gameOverlay.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-overlay-action]');
@@ -2613,9 +2710,12 @@
       councilReply2 = ch;
       const rect = actionEl.getBoundingClientRect();
       sayAnswer(ch.say, ch.id === 'supreme' ? 'pout' : 'happy', () => {
-        state.councilChoice = ch.id;
-        state.appealId = null;
-        saveState();
+        // Если страницу закрыли во время ответа котов, продолжим с их реплик.
+        // При переигрывании старое решение действует до выдачи новой грамоты.
+        if (!state.councilChoice) {
+          state.pendingCouncilChoice = ch.id;
+          saveState();
+        }
         if (ch.spark67) {
           AudioFX.playBulb(6);
           spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
@@ -2637,6 +2737,10 @@
       showCourtPrompt(() => {
         world.clearCourtBubbles();
         world.triggerJuryCheer('Ура!');
+        state.councilChoice = councilReply2.id;
+        state.pendingCouncilChoice = null;
+        state.appealId = null;
+        saveState();
         councilJustStamped = true;
         appealCase = null;
         openCourtDialog('decree');
@@ -2698,18 +2802,7 @@
     if (!actionEl) return;
     const act = actionEl.dataset.sheetAction;
 
-    if (act === 'enter-room' || act === 'close-welcome') {
-      state.welcomeSeen = true;
-      saveState();
-      if (!AudioFX.isMuted() && !AudioFX.isPlaying()) {
-        AudioFX.startMusic();
-        updateHud();
-      }
-      closeStationSheet();
-      showFirstHint();
-      window.setTimeout(() => waveGarland(), 260);
-      return;
-    }
+    if (act === 'enter-room' || act === 'close-welcome') return enterRoom();
 
     if (act === 'close') {
       closeStationSheet();
@@ -2827,15 +2920,7 @@
   });
 
   els.stationModal.addEventListener('click', (e) => {
-    if (e.target === els.stationModal) {
-      if (currentSheet === 'welcome') {
-        state.welcomeSeen = true;
-        saveState();
-        AudioFX.startMusic();
-        showFirstHint();
-      }
-      closeStationSheet();
-    }
+    if (e.target === els.stationModal && currentSheet !== 'welcome') closeStationSheet();
   });
 
   /* ========================================================================
@@ -2923,21 +3008,37 @@
     if (e.target === els.awardsModal) closeAwardsDialog();
   });
 
-  // Закрытие любой модалки или выход из зала суда по Escape
-  window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || evidenceView.open || document.getElementById('souvenir').open) return;
+  // Системная кнопка «Назад» на Android закрывает только верхний слой.
+  // В самой комнате и на приглашении навигацией по-прежнему управляет браузер.
+  function syncBackRequest() {
+    if (!window.CloseWatcher) return;
+    const active = !settings.hidden || !els.awardsModal.hidden ||
+      (!els.stationModal.hidden && currentSheet !== 'welcome') ||
+      els.appShell.classList.contains('map-open') || isInCouncilLocation() || isInBoxLocation();
+    if (!active && backRequest) {
+      backRequest.destroy();
+      backRequest = null;
+    } else if (active && !backRequest) {
+      backRequest = new CloseWatcher();
+      backRequest.onclose = () => {
+        backRequest = null;
+        closeTopLayer();
+        syncBackRequest();
+      };
+    }
+  }
+
+  function closeTopLayer() {
+    if (!els.sceneCurtain.hidden) { finishCurtainNow(); return; }
     if (els.appShell.classList.contains('map-open')) { showMap(false); return; }
     if (!settings.hidden) { closeSettings(); return; }
     if (!els.awardsModal.hidden) {
       closeAwardsDialog();
     } else if (!els.stationModal.hidden) {
-      if (currentSheet === 'welcome') {
-        state.welcomeSeen = true;
-        saveState();
-        AudioFX.startMusic();
-        showFirstHint();
-      }
+      if (currentSheet === 'welcome') return enterRoom();
       closeStationSheet();
+    } else if (!els.gameHud.hidden) {
+      exitMiniGame();
     } else if (isInCouncilLocation()) {
       if (!els.courtDock.hidden && !world.getDebugState().courtLocked) {
         closeCourtDialog();
@@ -2945,12 +3046,18 @@
         leaveCouncilLocation();
       }
     } else if (isInBoxLocation()) {
-      if (!els.courtDock.hidden) {
+      if (!els.courtDock.hidden && (state.boxUnlocked || state.gameCompleted)) {
         closeBoxHud();
       } else {
         leaveBoxLocation(false);
       }
     }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || evidenceView.open || document.getElementById('souvenir').open) return;
+    e.preventDefault();
+    if (!e.repeat) closeTopLayer();
   });
 
   // Двухшаговое подтверждение сброса прогресса (защита от случайного тапа!)
