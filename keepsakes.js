@@ -25,6 +25,7 @@ window.Keepsakes = (() => {
       if(i===lines.length) return;
       hello.querySelector('img').src='assets/court/judge-'+faces[i]+'-happy.png';
       hello.querySelector('b').textContent=names[i];
+      audio.playCatVoice(i, 'aside');
       hello.querySelector('span').textContent=lines[i++];
       hello.hidden=false;
       greetingTimer=setTimeout(next,4000);

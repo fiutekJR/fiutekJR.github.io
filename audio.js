@@ -2,15 +2,19 @@
  * Двухтрековая новогодняя музыкальная шкатулка и звуки мини-игры (Web Audio API).
  * Трек 1: Уютная новогодняя шкатулка (Jingle Bells).
  * Трек 2: Вивальди «Зима» (Largo) — секретная пасхалка для подготовки к зачётам.
- * Полностью без внешних аудиофайлов, мгновенный отклик на телефоне.
+ * Музыка и базовые эффекты: полностью без внешних аудиофайлов, мгновенный отклик на телефоне.
+ * Набор голосов и шагов загружается отдельно и не блокирует игру.
  */
 
 window.FestiveAudio = (() => {
   let ctx = null;
   let master = null;
   let musicGain = null;
+  let musicDuck = null;
   let timer = null;
   let effectsGain = null;
+  let catGain = null;
+  let juryGain = null;
   let bowed = null;
   let nextAt = 0;
   let lastPurr = -Infinity;
@@ -123,10 +127,10 @@ window.FestiveAudio = (() => {
     window.setTimeout(() => channel.disconnect(), 100);
   }
 
-  function channel(level) {
+  function channel(level, destination = master) {
     const node = ctx.createGain();
     node.gain.value = level;
-    node.connect(master);
+    node.connect(destination);
     return node;
   }
 
@@ -146,6 +150,7 @@ window.FestiveAudio = (() => {
         master = ctx.createGain();
         master.gain.value = 0.85;
         master.connect(ctx.destination);
+        musicDuck = channel(1);
         const harmonics = [0, 1, .32, .19, .095, .05, .028, .009];
         bowed = ctx.createPeriodicWave(new Float32Array(harmonics.length), new Float32Array(harmonics));
         ctx.onstatechange = syncPlayback;
@@ -277,9 +282,28 @@ window.FestiveAudio = (() => {
     musicGain = null;
   }
 
+  // Отдельная огибающая не затрагивает сохранённую громкость или ритм музыки.
+  function duckForVoice(seconds) {
+    if (!musicDuck || ctx.state === 'closed') return;
+    const gain = musicDuck.gain;
+    const now = ctx.currentTime;
+    const current = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(current, now);
+    if (seconds > 0) {
+      const level = 1 - .27 * Math.min(1, effectsVolume / 60);
+      gain.linearRampToValueAtTime(level, now + .06);
+      gain.setValueAtTime(level, now + seconds);
+    }
+    gain.linearRampToValueAtTime(1, now + seconds + .21);
+  }
+
   function silenceEffects() {
+    duckForVoice(0);
     fadeOut(effectsGain);
     effectsGain = null;
+    lastPurr = -Infinity;
+    catGain = juryGain = null;
   }
 
   function syncPlayback() {
@@ -288,7 +312,7 @@ window.FestiveAudio = (() => {
       silenceEffects();
     } else if (musicRequested && !userMuted) {
       if (timer === null) {
-        musicGain = channel(musicVolume / 100);
+        musicGain = channel(musicVolume / 100, musicDuck);
         nextAt = ctx.currentTime + .016;
         tick();
         timer = window.setInterval(tick, 45);
@@ -384,6 +408,74 @@ window.FestiveAudio = (() => {
 
   // --- Игровые и интерактивные звуковые эффекты ---
 
+  // Один монофайл для всей комнаты. Границы фрагментов заданы в миллисекундах.
+  // Декодируем до первого касания, не запуская звук и не задерживая вход в игру.
+  let roomSounds = null;
+  async function loadRoomSounds() {
+    try {
+      const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const response = await fetch('assets/room/sounds.wav?v=1');
+      if (!response.ok) return;
+      const bytes = await response.arrayBuffer();
+      const decoder = new OfflineContext(1, 1, 16000);
+      roomSounds = await decoder.decodeAudioData(bytes);
+    } catch {
+      // При медленной сети, ошибке загрузки или запуске с диска остаётся синтез.
+    }
+  }
+  loadRoomSounds();
+
+  function playClip([offset, length], rate, level, destination = effectsGain, delay = 0) {
+    const source = ctx.createBufferSource();
+    source.buffer = roomSounds;
+    source.playbackRate.value = rate;
+    source.connect(channel(level, destination));
+    source.start(ctx.currentTime + .004 + delay, offset / 1000, length / 1000);
+  }
+
+  // У каждого кота свои интонации и короткая тихая реплика для шёпота.
+  const calls = [
+    { lines: [[0, 820, 1.12], [830, 560, 1.1]], quiet: [4440, 410, 1.12] },  // Рыжик
+    { lines: [[1400, 640, 1], [2050, 680, .97]], quiet: [4860, 440, 1] },     // Пломбир
+    { lines: [[5890, 530, 1.24], [2740, 680, .89]], quiet: [5310, 570, 1.28] } // Дымок
+  ];
+  const turns = [0, 0, 0];
+
+  function stopVoices() {
+    duckForVoice(0);
+    fadeOut(catGain);
+    fadeOut(juryGain);
+    catGain = juryGain = null;
+  }
+
+  function playCatVoice(index, tone = 'talk') {
+    if (!calls[index] || !canPlaySfx()) return;
+    if (!roomSounds) return playPurr(index);
+    // Новая реплика плавно сменяет предыдущую даже при быстрых нажатиях.
+    fadeOut(catGain);
+    catGain = channel(1, effectsGain);
+    const cat = calls[index];
+    const short = tone === 'whisper' || tone === 'aside';
+    const clip = tone === 'grumble' ? [3430, 1000, 1.28]
+      : short ? cat.quiet : cat.lines[turns[index]++ % cat.lines.length];
+    const speed = clip[2] * (.97 + Math.random() * .06);
+    const level = tone === 'whisper' ? .088 : tone === 'aside' ? .106 : .137;
+    duckForVoice(clip[1] / 1000 / speed);
+    playClip(clip, speed, level, catGain);
+    if (tone === 'pet') playPurr(index, catGain);
+  }
+
+  function playJury() {
+    if (!canPlaySfx()) return;
+    if (!roomSounds) return playPurr(1);
+    fadeOut(juryGain);
+    juryGain = channel(1, effectsGain);
+    duckForVoice(.7);
+    // Сначала слышно судью, потом отзываются два котёнка с задних рядов.
+    playClip([2740, 680], 1.18, .076, juryGain, .15);
+    playClip(calls[0].quiet, 1.29, .094, juryGain, .35);
+  }
+
   function playBulb(index) {
     if (!canPlaySfx()) return;
     const semi = PENTATONIC[index % PENTATONIC.length];
@@ -435,9 +527,15 @@ window.FestiveAudio = (() => {
     texture(.09, 1170, [0,1,.33,.2,0], .14, .8, .075);
   }
 
-  function playPurr(catIndex = 0) {
-    if (!canPlaySfx() || ctx.currentTime - lastPurr < .23) return;
+  function playPurr(catIndex = 0, voice = null) {
+    if (!canPlaySfx() || (!voice && ctx.currentTime - lastPurr < .35)) return;
     lastPurr = ctx.currentTime;
+    if (roomSounds) {
+      // При поглаживании мурчание звучит под голосом и затихает вместе с ним.
+      const speed = [1.13, 1.03, .95][catIndex] || 1;
+      playClip([7960, 1300], speed, voice ? .082 : .134, voice || effectsGain);
+      return;
+    }
     const t=ctx.currentTime, bass=ctx.createOscillator(), gain=ctx.createGain();
     bass.type='triangle';
     bass.frequency.value=88+catIndex*9;
@@ -605,21 +703,54 @@ window.FestiveAudio = (() => {
   }
 
   // Мягкий уютный шаг по деревянному полу (чередующийся тон Л/П)
-  function playStep(side = 0) {
+  const footfalls = [
+    [[6430, 190], [6830, 190], [7230, 190]],
+    [[6630, 190], [7030, 190], [7430, 190]]
+  ];
+  const strides = [0, 0];
+
+  function playStep(side = 0, location = 'home', running = false) {
     if (!canPlaySfx()) return;
+    const pitch = location === 'court' ? .94 : location === 'box' ? 1.18 : 1.07;
+    const level = running ? .066 : location === 'box' ? .097 : .127;
+    if (roomSounds) {
+      const foot = side % 2;
+      const clip = footfalls[foot][strides[foot]++ % footfalls[foot].length];
+      playClip(clip, pitch * (.96 + Math.random() * .08), level);
+    } else {
+      footTap(side, level);
+    }
+    // Короткое шуршание подошвы поверх стука каблука.
+    texture(.095, location === 'box' ? 1850 : 1270, [0, .3, 1, .32, 0], level * (.095 + Math.random() * .07), .8, .008);
+  }
+
+  function playLanding(location = 'home') {
+    if (!canPlaySfx()) return;
+    if (roomSounds) playClip([7630, 320], location === 'box' ? 1.14 : 1, .164);
+    else footTap(0, .16);
+    texture(.17, 1080, [0, 1, .37, .54, .12, 0], .041);
+  }
+
+  function footTap(side, level) {
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
     osc.type = 'triangle';
-    const base = side % 2 === 0 ? 148 : 166;
+    const base = side % 2 === 0 ? 375 : 424;
     osc.frequency.setValueAtTime(base, t);
-    osc.frequency.exponentialRampToValueAtTime(62, t + 0.045);
-    env.gain.setValueAtTime(0.026, t);
+    osc.frequency.exponentialRampToValueAtTime(145, t + 0.055);
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(level * .7, t + .004);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
     osc.connect(env).connect(effectsGain);
     osc.start(t);
     osc.stop(t + 0.065);
-    if (!side && Math.random()<.42) texture(.22,570,[0,1,.15,.65,.2,0],.065,7);
+  }
+
+  function playLocked() {
+    if (!canPlaySfx()) return;
+    texture(.085, 670, [0, 1, .12, 0], .14, 2);
+    texture(.092, 480, [0, 1, .16, 0], .135, 2, .084);
   }
 
   // Лёгкий весёлый прыжок
@@ -665,6 +796,9 @@ window.FestiveAudio = (() => {
     playShutter,
     playBulb,
     playPurr,
+    playCatVoice,
+    playJury,
+    stopVoices,
     playPaper,
     playGavel,
     playObjection,
@@ -680,6 +814,8 @@ window.FestiveAudio = (() => {
     playVictory67,
     playCelebration,
     playStep,
+    playLanding,
+    playLocked,
     playJump,
     playTreeShake
   };

@@ -183,6 +183,7 @@ window.RoomWorld = (() => {
       stationActionOverrides: {},
       nearestStation: null,
       lastReportedStation: undefined,
+      greetAt: -Infinity,
       activeInteractRect: null,
 
       // Движок сцены Верховного кошачьего суда
@@ -245,7 +246,9 @@ window.RoomWorld = (() => {
         idleTime: 0.4,
         walkDist: 0,
         walkFrame: 0,
-        lastStepFrame: -1,
+        nextFoot: 0,
+        nextStepAt: 0,
+        landAudibly: false,
         jumpY: 0,
         jumpVy: 0,
         catchTimer: 0,
@@ -274,6 +277,7 @@ window.RoomWorld = (() => {
         feverDuration: 5.2,
         feverTriggered: false,
         almostShown: false,
+        nextCommentAt: 0,
         spawnTimer: 0.35,
         lastSpawnType: null,
         targetX: 580,
@@ -468,6 +472,7 @@ window.RoomWorld = (() => {
       const p = w.player;
       if (p.jumpY < -2) return;
       p.jumpVy = -265;
+      p.landAudibly = !silent;
       p.catchTimer = Math.max(p.catchTimer, 0.34);
       p.scaleX = 0.88;
       p.scaleY = 1.15;
@@ -486,6 +491,12 @@ window.RoomWorld = (() => {
 
     function addCourtBubble(actor, text, opts = {}) {
       const duration = opts.duration || 5.0;
+      if (actor === 'jury') {
+        AudioFX.playJury();
+      } else {
+        const judge = COURT_JUDGE_DEFS.find(j => j.id === actor);
+        if (judge) AudioFX.playCatVoice(judge.idx, opts.whisper ? 'whisper' : opts.tone);
+      }
       // Заменяем старый бабл этого же актёра, чтобы не накладывались друг на друга
       w.court.bubbles = w.court.bubbles.filter((b) => b.actor !== actor);
       w.court.bubbles.push({
@@ -511,6 +522,7 @@ window.RoomWorld = (() => {
     }
 
     function clearCourtBubbles() {
+      AudioFX.stopVoices();
       w.court.bubbles = [];
       voices.replaceChildren();
       lastSpeech = '';
@@ -611,6 +623,7 @@ window.RoomWorld = (() => {
     function triggerProtestJump() {
       const p = w.player;
       p.jumpVy = -280;
+      p.landAudibly = true;
       p.catchTimer = 0.45;
       p.scaleX = 0.85;
       p.scaleY = 1.18;
@@ -622,13 +635,15 @@ window.RoomWorld = (() => {
       w.court.lockWarnCooldown = 2.6;
       w.player.scaleX = 1.12;
       w.player.scaleY = 0.9;
-      AudioFX.playStep(0);
+      AudioFX.playLocked();
       addCourtBubble('plombir', 'Оставайтесь за столиком!', { duration: 4.5, speaker: 'Пломбир' });
       setCourtTalking(1, 1.2);
       setPlayerEmotion('surprised', 2.4);
     }
 
     function enterLocation(loc, opts = {}) {
+      w.player.landAudibly = false;
+      w.player.idleTime = .4;
       clearBubble();
       clearCourtBubbles();
       w.holdLeft = false;
@@ -762,6 +777,16 @@ window.RoomWorld = (() => {
        -------------------------------------------------------------------- */
 
     function notifyGameHud(tickerText) {
+      // При серии уловов озвучиваем только часть реплик, чтобы слышать сами подарки.
+      const g = w.game;
+      if (tickerText && g.active && g.score < g.targetScore &&
+          (g.elapsed >= g.nextCommentAt || tickerText === C.game.commentary.almost)) {
+        const speaker = C.cats.findIndex(cat => tickerText.startsWith(cat.name + ':'));
+        if (speaker >= 0) {
+          AudioFX.playCatVoice(speaker, tickerText === C.game.commentary.start ? 'talk' : 'aside');
+          g.nextCommentAt = g.elapsed + 3.2;
+        }
+      }
       if (callbacks.onGameHud) {
         callbacks.onGameHud({
           score: w.game.score,
@@ -793,6 +818,7 @@ window.RoomWorld = (() => {
       g.feverTimer = 0;
       g.feverTriggered = false;
       g.almostShown = false;
+      g.nextCommentAt = 0;
       g.spawnTimer = 0.35;
       g.lastSpawnType = null;
       g.items = [];
@@ -804,6 +830,8 @@ window.RoomWorld = (() => {
       w.player.vx = 0;
       w.player.jumpY = 0;
       w.player.jumpVy = 0;
+      w.player.landAudibly = false;
+      w.player.idleTime = .4;
       g.targetX = center;
 
       notifyGameHud(C.game.commentary.start);
@@ -1085,7 +1113,6 @@ window.RoomWorld = (() => {
           const kx = COURT_JURY.x - COURT_JURY.w / 2 + COURT_JURY_CAT_DEFS[bestIdx].relX * COURT_JURY.w;
           spawnFloatingHeart(kx, COURT_JURY.baseY - 89, 'Мяу!');
           spawnParticles(kx, COURT_JURY.baseY - COURT_JURY.h + 10, '#f59ab2', 8, false);
-          AudioFX.playPurr(bestIdx % 3);
           if (callbacks.onCourtPetJury) callbacks.onCourtPetJury(bestIdx);
           return;
         }
@@ -1241,24 +1268,30 @@ window.RoomWorld = (() => {
 
     function updateWalkCycle(dt, moveSpeed) {
       const p = w.player;
-      if (Math.abs(moveSpeed) > 14) {
-        p.facing = moveSpeed > 0 ? 1 : -1;
-        p.idleTime = 0;
-        p.walkDist += Math.abs(moveSpeed) * dt;
-        const stepPx = w.mode === 'explore' ? 18 : 20;
-        const newFrame = Math.floor(p.walkDist / stepPx) % 4;
-        if (newFrame !== p.walkFrame) {
-          p.walkFrame = newFrame;
-          if ((newFrame === 0 || newFrame === 2) && p.jumpY >= -2 && p.lastStepFrame !== newFrame) {
-            p.lastStepFrame = newFrame;
-            spawnDust(p.x, p.facing);
-            if (w.mode === 'explore') AudioFX.playStep(newFrame === 0 ? 0 : 1);
-          }
-        }
-      } else {
+      if (Math.abs(moveSpeed) <= 14) {
         p.idleTime += dt;
-        p.lastStepFrame = -1;
+        return;
       }
+
+      p.facing = moveSpeed > 0 ? 1 : -1;
+      const running = w.mode !== 'explore';
+      const framePx = running ? 20 : 18;
+      const stride = 2 * framePx;
+      // Даже короткое нажатие на стрелку даёт один шаг. Следующий начинается с другой ноги.
+      if (p.idleTime > 0) p.walkDist = (p.nextFoot + 2) * stride - 7;
+      p.idleTime = 0;
+      const previous = Math.floor(p.walkDist / stride);
+      p.walkDist += Math.abs(moveSpeed) * dt;
+      p.walkFrame = Math.floor(p.walkDist / framePx) % 4;
+
+      // Считаем пересечение границы шага и при пропущенном кадре на быстром свайпе.
+      const current = Math.floor(p.walkDist / stride);
+      if (current === previous || p.jumpY < 0 || p.jumpVy < 0 || w.elapsed < p.nextStepAt) return;
+      const foot = current % 2;
+      p.nextFoot = 1 - foot;
+      p.nextStepAt = w.elapsed + .14;
+      spawnDust(p.x, p.facing);
+      AudioFX.playStep(foot, w.location, running);
     }
 
     function update(dt) {
@@ -1453,6 +1486,11 @@ window.RoomWorld = (() => {
         if (p.jumpY >= 0) {
           p.jumpY = 0;
           p.jumpVy = 0;
+          if (p.landAudibly) {
+            AudioFX.playLanding(w.location);
+            p.nextStepAt = w.elapsed + .15;
+            p.landAudibly = false;
+          }
           p.scaleX = 1.12;
           p.scaleY = 0.88;
         }
@@ -1510,7 +1548,10 @@ window.RoomWorld = (() => {
         }
 
         p.vx += (desiredVx - p.vx) * Math.min(1, dt * 18);
+        const previousX = p.x;
         p.x = Math.max(46, Math.min(ww - 46, p.x + p.vx * dt));
+        // У стены кнопка может оставаться зажатой, хотя Аня уже стоит на месте.
+        p.vx = (p.x - previousX) / dt;
         updateWalkCycle(dt, p.vx);
 
         const desiredTilt = Math.max(-0.07, Math.min(0.07, p.vx * 0.00042));
@@ -1545,10 +1586,10 @@ window.RoomWorld = (() => {
         if (reportedId !== w.lastReportedStation) {
           w.lastReportedStation = reportedId;
           // Живая реакция пиксельных котят при подходе (над кнопкой Interact — без перекрытия!)
-          if (closest && closest.kittens) {
+          if (closest?.kittens && w.elapsed - w.greetAt > 4) {
             w.greetAt = w.elapsed;
             spawnFloatingHeart(closest.x, closest.baseY - closest.h - 48, 'Мяу!');
-            AudioFX.playPurr(closest.id === 'cats' ? 0 : 2);
+            AudioFX.playCatVoice(closest.id === 'cats' ? 0 : 2, 'aside');
           }
           if (callbacks.onNearStation) callbacks.onNearStation(reportedId);
         }

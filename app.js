@@ -235,7 +235,7 @@
     typeTimer = window.setInterval(() => {
       i += 1;
       el.textContent = typeFullText.slice(0, i);
-      if (i % 3 === 1 && typeFullText[i - 1] && typeFullText[i - 1] !== ' ') {
+      if (i > 16 && typeFullText[i - 2] === ' ' && councilStep !== 'whisper') {
         AudioFX.playTypeTick(speakerIdx);
       }
       if (i >= typeFullText.length) {
@@ -571,7 +571,7 @@
     wrap.classList.remove('hop');
     void wrap.offsetWidth;
     wrap.classList.add('hop');
-    AudioFX.playPurr(idx);
+    AudioFX.playCatVoice(idx, 'pet');
 
     const rect = btn.getBoundingClientRect();
     const cx = event.clientX || (rect.left + rect.width / 2);
@@ -761,6 +761,7 @@
 
   function closeStationSheet(goToSofa = false) {
     const hug = currentSheet === 'letter' && state.letterOpen;
+    AudioFX.stopVoices();
     stopTypewriter();
     currentSheet = null;
     els.stationModal.hidden = true;
@@ -980,7 +981,7 @@
     world.setPlayerEmotion('happy', 3.4);
 
     if (item.effect === 'fizz') AudioFX.playFizz();
-    else if (item.effect === 'paws') AudioFX.playPurr(1);
+    else if (item.effect === 'paws') AudioFX.playCatVoice(1, 'pet');
     else if (item.effect === 'compass') AudioFX.playKatana();
     else AudioFX.playStamp();
 
@@ -1129,8 +1130,11 @@
     state.catQuoteIndex[catIdx] += 1;
     saveState();
 
-    AudioFX.playPurr(catIdx);
-    if (els.courtDock.hidden) world.addCourtBubble(actorKeyByIdx(catIdx), quotes[qIdx], { duration: 4.8, speaker: cat.name });
+    if (els.courtDock.hidden) {
+      world.addCourtBubble(actorKeyByIdx(catIdx), quotes[qIdx], { duration: 4.8, speaker: cat.name, tone: 'pet' });
+    } else {
+      AudioFX.playCatVoice(catIdx, 'pet');
+    }
     world.setCourtTalking(catIdx, 1.3);
     world.setPlayerEmotion('happy', 2.2);
     try { if (navigator.vibrate) navigator.vibrate(10); } catch {}
@@ -1292,7 +1296,6 @@
         courtCueTimers.push(window.setTimeout(() => {
           if (councilStep !== 'whisper' || !isInCouncilLocation()) return;
           world.addCourtBubble(line.actor, councilReply1.whispers[idx], { sticky: true, whisper: true, speaker: line.speaker });
-          AudioFX.playTypeTick(idx);
         }, idx * 750));
       });
       courtCueTimers.push(window.setTimeout(() => {
@@ -1346,6 +1349,7 @@
       const spIdx = councilReply2.speakerIdx;
       world.setCourtTalking(spIdx, 2.0);
       world.addCourtBubble(actorKeyByIdx(spIdx), councilReply2.topBubble, {
+        tone: councilReply2.id === 'supreme' ? 'grumble' : 'talk',
         sticky: true,
         speaker: C.cats[spIdx]?.name || 'Рыжик'
       });
@@ -1682,7 +1686,6 @@
     }
     if (stationId === 'court-jury') {
       world.triggerJuryCheer(C.world.juryQuips[juryTapIdx++ % C.world.juryQuips.length]);
-      AudioFX.playPurr(1);
       return;
     }
     if (stationId === 'box-door') {
@@ -1701,7 +1704,7 @@
 
     const story = getStoryState();
     if (story.locked.includes(stationId)) {
-      AudioFX.playStep(0);
+      AudioFX.playLocked();
       const hint = C.story.lockHints[stationId] || 'Сначала пройди предыдущий шаг!';
       world.setPlayerEmotion('surprised', 2.4);
       world.sayBubble(hint, 4.2);
@@ -2033,7 +2036,7 @@
       rowEl.classList.add('spin-compass');
       spawnSparkles(cx, cy, 10, false);
     } else if (item.effect === 'paws') {
-      AudioFX.playPurr(1);
+      AudioFX.playCatVoice(1, 'pet');
       spawnSparkles(cx, cy, 10, false);
     } else {
       AudioFX.playStamp();
@@ -2166,8 +2169,6 @@
         world.triggerProtestJump();
         world.triggerGavelSlam(false);
         try { if (navigator.vibrate) navigator.vibrate([20, 40, 25]); } catch {}
-      } else {
-        AudioFX.playPurr(ch.speakerIdx || 0);
       }
       openCourtDialog('r1');
       return;
@@ -2195,8 +2196,6 @@
         const rect = actionEl.getBoundingClientRect();
         AudioFX.playBulb(6);
         spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
-      } else {
-        AudioFX.playPurr(ch.speakerIdx || 0);
       }
       openCourtDialog('r2');
       return;
@@ -2242,7 +2241,6 @@
       if (!answer) return;
       state.appealId = answer.id;
       saveState();
-      AudioFX.playPurr(answer.actor);
       openCourtDialog('ruling');
     } else if (act === 'appeal-finish') {
       councilJustStamped = true;
