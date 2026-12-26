@@ -11,6 +11,8 @@
   const World = window.RoomWorld;
 
   const STORAGE_KEY = 'anya_ny_room_v3';
+  const secretGoal = C.achievements.find(a => a.id === 'agent-67').target;
+  const bulbGoal = C.achievements.find(a => a.id === 'garland').target;
 
   const ICONS = {
     mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
@@ -384,22 +386,65 @@
 
   els.toast.addEventListener('click', hideToast);
 
+  // Записка идёт после основного письма. На коротком пути её можно получить
+  // прямо в финале, погладив каждого котёнка. Считаются и прошлые встречи.
+  function earnedNote() {
+    return state.achievements.length >= C.finale.noteAwards || state.achievements.includes('all-cats');
+  }
+
+  function noteReady() {
+    return state.letterOpen && earnedNote();
+  }
+
+  function refreshFinale() {
+    if (currentSheet !== 'finale') return;
+    const sheet = els.stationBody;
+    const ready = noteReady();
+    sheet.querySelector('.finale-summary b').textContent = state.achievements.length + '/' + C.achievements.length;
+    sheet.querySelector('.bonus-note').hidden = !ready;
+    const hint = sheet.querySelector('.note-hint');
+    hint.hidden = ready;
+    hint.querySelector('b').textContent = state.pattedCats.length + '/' + C.cats.length;
+    const remaining = C.cats.filter(cat => !state.pattedCats.includes(cat.id));
+    const caption = sheet.querySelector('.photo-tap-hint');
+    if (!ready && state.pattedCats.length) {
+      caption.textContent = remaining.length === 1 ? remaining[0].name + ' ждёт' : 'Погладь ещё двоих';
+    } else if (ready && state.totalCatTaps) {
+      caption.textContent = `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`;
+    }
+    sheet.querySelectorAll('.cat-hit').forEach((button, i) => {
+      const cat = C.cats[i];
+      const petted = !ready && state.pattedCats.includes(cat.id);
+      button.classList.toggle('found-cat', petted);
+      button.setAttribute('aria-label', petted ? cat.name + ' уже поглажен' : 'Погладить котёнка: ' + cat.name);
+    });
+  }
+
+  function letterRewardText() {
+    if (noteReady()) return 'У дивана тебя ждёт записка.';
+    return C.achievements.find(a => a.id === 'letter-opened').title;
+  }
+
   function unlockAchievement(id, { sound = true, toast = true } = {}) {
     if (state.achievements.includes(id)) return false;
+    const hadNote = noteReady();
     state.achievements.push(id);
     saveState();
     updateHud();
-    if (currentSheet === 'finale') {
-      const count = els.stationBody.querySelector('.finale-summary b');
-      if (count) count.textContent = state.achievements.length + '/' + C.achievements.length;
-      if (state.achievements.length === C.achievements.length) els.stationBody.querySelector('.bonus-note').hidden = false;
-    }
+    refreshFinale();
+    const letterStatus = els.stationBody.querySelector('.letter-award span');
+    if (letterStatus) letterStatus.textContent = letterRewardText();
     const meta = C.achievements.find((a) => a.id === id);
     if (meta) {
       if (sound) AudioFX.playAchievement();
       const complete = state.achievements.length === C.achievements.length;
-      if (toast) showToast(complete ? '8 из 8! В достижениях тебя ждёт записка.' :
-        `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`, complete ? 4400 : 3100, true);
+      const newNote = !hadNote && noteReady();
+      if (toast) {
+        let message = `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`;
+        if (complete) message = C.finale.allFoundBonus;
+        else if (newNote && currentSheet !== 'finale') message += ' · Записка в достижениях';
+        showToast(message, complete || newNote ? 3900 : 3100, true);
+      }
       els.btnAwards.classList.remove('pulse');
       void els.btnAwards.offsetWidth;
       els.btnAwards.classList.add('pulse');
@@ -415,10 +460,10 @@
     spawnSparkles(x || window.innerWidth / 2, y || window.innerHeight * 0.42, 14, true);
     if (currentSheet === 'finale') {
       const secrets = els.stationBody.querySelector('.finale-summary span:nth-child(2) b');
-      if (secrets) secrets.textContent = Math.min(3,state.secrets67.length) + '/3';
+      if (secrets) secrets.textContent = Math.min(secretGoal, state.secrets67.length) + '/' + secretGoal;
     }
-    const unlocked = state.secrets67.length >= 3 && unlockAchievement('agent-67');
-    // Уведомление о третьей находке уже содержит награду. Не перебиваем его второй подсказкой.
+    const unlocked = state.secrets67.length >= secretGoal && unlockAchievement('agent-67');
+    // Уведомление о награде важнее подсказки об отдельной находке.
     if (!unlocked && toastText) showToast(toastText, 3100);
   }
 
@@ -526,7 +571,7 @@
     if (!state.litBulbs.includes(idx)) state.litBulbs.push(idx);
     saveState();
 
-    if (state.litBulbs.length >= 5) unlockAchievement('garland');
+    if (state.litBulbs.length >= bulbGoal) unlockAchievement('garland');
     if (state.bulbTaps === 6) {
       showToast(C.surprises.sixTapsWhisper, 2400);
     } else if (state.bulbTaps === 7) {
@@ -716,6 +761,7 @@
     }, 3400);
 
     if (state.pattedCats.length === C.cats.length) unlockAchievement('all-cats');
+    else if (sceneKey === 'finale') refreshFinale();
     if (state.totalCatTaps === 6) {
       showToast(C.surprises.sixTapsWhisper, 2500);
     } else if (state.totalCatTaps === 7) {
@@ -1779,9 +1825,7 @@
           </article>
           <div class="letter-award" role="status">
             <img src="assets/ui/trophy.svg" alt="">
-            ${state.achievements.length === C.achievements.length
-              ? '8 из 8! В достижениях тебя ждёт записка.'
-              : C.achievements.find(a => a.id === 'letter-opened').title}
+            <span>${letterRewardText()}</span>
           </div>
           <div class="actions-row">
             ${!state.visitedStations.includes('finale') ? `
@@ -1797,8 +1841,7 @@
         `;
       }
     } else if (kind === 'finale') {
-      const allFound = state.achievements.length === C.achievements.length;
-      const cluesFound = Math.min(3, state.secrets67.length);
+      const cluesFound = Math.min(secretGoal, state.secrets67.length);
 
       html = `
         <header class="verdict-heading">
@@ -1809,23 +1852,32 @@
         ${renderCatPhoto('finale', 'assets/cats-finale.webp',
           'Рыжик, Пломбир и полосатый котёнок поднимают лапки у ёлки', C.finale.photoCaption)}
         <button class="print-link" data-sheet-action="photo"><svg viewBox="0 0 24 24"><path d="M3 6h5l2-3h4l2 3h5v14H3z"/><circle cx="12" cy="13" r="4"/></svg>Открытка на память</button>
-        <p class="holiday-note">С Новым годом, Аня!</p>
-        <p class="gift-note">${C.finale.subtitle}</p>
-        <button type="button" class="finale-summary" data-sheet-action="open-awards">
-          <span><b>${state.achievements.length}/${C.achievements.length}</b>Награды</span>
-          <span><b>${cluesFound}/3</b>Секреты</span>
-          ${state.bestTimeSec > 0 ? `<span><b>${state.bestTimeSec} с</b>Рекорд</span>` : ''}
-        </button>
-        <button class="bonus-note" data-sheet-action="bonus" ${allFound ? '' : 'hidden'}>Открыть секретную записку</button>
-        <div class="keepsake-actions">
-          <button type="button" data-sheet-action="celebrate">${ICONS.spark} ${C.finale.burstCta} ${ICONS.spark}</button>
-          <button type="button" data-sheet-action="start-story-game">${ICONS.gamepad} ${C.finale.playAgainCta}</button>
-          <button type="button" data-sheet-action="close">${C.finale.backToRoomCta}</button>
+        <div class="finale-details">
+          <p class="holiday-note">С Новым годом, Аня!</p>
+          <p class="gift-note">${C.finale.subtitle}</p>
+          <button type="button" class="finale-summary" data-sheet-action="open-awards">
+            <span><b>${state.achievements.length}/${C.achievements.length}</b>Награды</span>
+            <span><b>${cluesFound}/${secretGoal}</b>Секреты</span>
+            ${state.bestTimeSec > 0 ? `<span><b>${state.bestTimeSec} с</b>Рекорд</span>` : ''}
+          </button>
+          <div class="finale-note" aria-live="polite">
+            <div class="note-hint" hidden>
+              <img src="assets/ui/letter.svg" alt="">
+              <span>У котят записка!<small>Погладь всех троих на фото</small></span><b></b>
+            </div>
+            <button type="button" class="bonus-note" data-sheet-action="bonus" hidden>Открыть секретную записку</button>
+          </div>
+          <div class="keepsake-actions">
+            <button type="button" data-sheet-action="celebrate">${ICONS.spark} ${C.finale.burstCta} ${ICONS.spark}</button>
+            <button type="button" data-sheet-action="start-story-game">${ICONS.gamepad} ${C.finale.playAgainCta}</button>
+            <button type="button" data-sheet-action="close">${C.finale.backToRoomCta}</button>
+          </div>
         </div>
       `;
     }
 
     els.stationBody.innerHTML = html;
+    refreshFinale();
   }
 
   function openStationSheet(kind) {
@@ -2585,7 +2637,7 @@
     }
 
     if (act === 'photo') return Keepsakes.openPhoto(state.photoDate);
-    if (act === 'bonus' && state.achievements.length === C.achievements.length) return Keepsakes.bonus();
+    if (act === 'bonus' && noteReady()) return Keepsakes.bonus();
     if (act === 'celebrate') {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const photo = els.stationBody.querySelector('.photo-frame');
@@ -2629,29 +2681,35 @@
 
   const noteButton = document.getElementById('secret-note');
   noteButton.onclick = () => {
-    if (state.achievements.length === C.achievements.length) Keepsakes.bonus();
+    if (noteReady()) Keepsakes.bonus();
   };
   let awardsOrigin;
   function openAwardsDialog(origin = 'settings') {
+    hideToast();
     awardsOrigin = origin;
     world.setPaused(true);
     resetConfirmUi();
     const unlockedCount = state.achievements.length;
     const total = C.achievements.length;
     els.dialogTitle.textContent = C.ui.awardsDialogTitle;
-    noteButton.hidden = unlockedCount !== total;
+    noteButton.hidden = !noteReady();
     els.btnDoneAwards.textContent = origin === 'finale' ? 'К открытке' : 'Назад в меню';
     document.getElementById('award-progress').innerHTML = C.achievements.map((_, i) =>
       `<i class="${i < unlockedCount ? 'filled' : ''}"></i>`).join('');
-    els.awardsSummary.textContent = unlockedCount === total
-      ? 'Все награды твои!'
-      : `${unlockedCount}/${total} · За все восемь — сюрприз`;
+    let summary = `${unlockedCount}/${total}`;
+    if (unlockedCount === total) summary += ' · ' + C.finale.allFoundBonus;
+    else if (!noteReady()) {
+      if (state.letterOpen) summary += ' · Записка у котят в финале';
+      else if (earnedNote()) summary += ' · Сюрприз после письма';
+      else summary += ` · За ${C.finale.noteAwards} награды — сюрприз в финале`;
+    }
+    els.awardsSummary.textContent = summary;
 
-    const found67 = Math.min(3, state.secrets67.length);
+    const found67 = Math.min(secretGoal, state.secrets67.length);
     els.secret67Bar.innerHTML = `
       <span class="secret-67-label">${C.ui.secret67Label} <strong>${C.meta.secretNumber}</strong></span>
-      <span class="secret-67-dots" aria-label="Найдено ${found67} из 3 пасхалок ${C.meta.secretNumber}">
-        ${[0, 1, 2].map((i) => `<span class="s67-dot ${i < found67 ? 'on' : ''}">${i < found67 ? C.meta.secretNumber : '?'}</span>`).join('')}
+      <span class="secret-67-dots" aria-label="Найдено ${found67} из ${secretGoal} пасхалок ${C.meta.secretNumber}">
+        ${Array.from({ length: secretGoal }, (_, i) => `<span class="s67-dot ${i < found67 ? 'on' : ''}">${i < found67 ? C.meta.secretNumber : '?'}</span>`).join('')}
       </span>
     `;
 
@@ -2836,6 +2894,11 @@
 
   document.title = C.meta.pageTitle;
   els.roomTitle.textContent = C.ui.roomTitle;
+  // В старом сохранении новые условия могут быть выполнены ещё до первого нажатия.
+  const savedAwards = state.achievements.length;
+  if (state.litBulbs.length >= bulbGoal && !state.achievements.includes('garland')) state.achievements.push('garland');
+  if (state.secrets67.length >= secretGoal && !state.achievements.includes('agent-67')) state.achievements.push('agent-67');
+  if (savedAwards !== state.achievements.length) saveState();
   buildGarland();
   initSnow();
   updateHud();

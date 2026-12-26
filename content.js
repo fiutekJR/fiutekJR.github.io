@@ -454,12 +454,13 @@ window.SITE_CONTENT = {
 
   finale: {
     title: 'Ты милашка!',
+    noteAwards: 3,
     photoCaption: 'Все три лапы «за»',
     subtitle: 'Теперь можно открыть настоящую коробку.',
     playAgainCta: 'Сыграть ещё',
     burstCta: 'Запустить салют',
     backToRoomCta: 'В комнату',
-    allFoundBonus: 'Ты нашла вообще все секреты и награды!'
+    allFoundBonus: 'Все награды твои!'
   },
 
   achievements: [
@@ -496,14 +497,16 @@ window.SITE_CONTENT = {
       icon: 'amphora',
       lockedTitle: 'Тайник № 67',
       title: 'Археолог Кошачьего совета',
-      hint: 'Найди 3 пасхалки с числом 67.',
+      target: 2,
+      hint: 'Найди число 67 в двух местах.',
       unlockedText: 'У Робин теперь есть напарница)'
     },
     {
       id: 'garland',
       icon: 'bulb',
       title: 'Хранительница гирлянды',
-      hint: 'Зажги 5 разных лампочек на гирлянде.',
+      target: 3,
+      hint: 'Зажги три разные лампочки.',
       unlockedText: 'Гирлянда заиграла.'
     },
     {
