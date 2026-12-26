@@ -115,6 +115,21 @@ html, body,.app-shell { overflow:clip; }
 #court-dock .court-choice-btn:is(:focus-visible,:active) {border-image-source:var(--honey);transform:translateY(2px);}
 .reply-art {display:grid;place-items:center;width:39px;height:35px; overflow:hidden;}
 .reply-art img {width:35px;height:34px;object-fit:contain;image-rendering:pixelated;}
+[data-choice=snacks] .reply-art img,.rolled-die {width:32px;height:32px;image-rendering:pixelated;}
+.rolled-die {margin:0 auto 0 11px;}
+@media (prefers-reduced-motion:no-preference) {
+  .rolled-die {animation:dice-roll .36s ease-out both;}
+  @keyframes dice-roll {
+    0% {transform:translateX(46px) rotate(220deg);}
+    18% {transform:translate(31px,-9px) rotate(145deg);}
+    38% {transform:translateX(19px) rotate(78deg);}
+    50% {transform:translate(13px,-5px) rotate(47deg);}
+    63% {transform:translateX(7px) rotate(19deg);}
+    70% {transform:translate(4px,-2px) rotate(7deg);}
+    79% {transform:translateX(2px) rotate(-6deg);}
+    100% {transform:none;}
+  }
+}
 [data-choice=pass] .reply-art img {height:auto; width:29px;transform:translateY(-2px);}
 [data-choice=objection] .reply-art img,[data-choice=code67] .reply-art img {width:26px;height:26px;}
 .reply-arrow,.pixel-main img {width:14px;height:18px;image-rendering:pixelated;}
@@ -211,6 +226,24 @@ html, body,.app-shell { overflow:clip; }
   .voice {font-size:13px;}
   .app-shell .court-dock {left:auto;}
   .app-shell .controls-game .thumb-slider {height:48px;}
+  .inspection {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:7px;padding-block:2px;}
+  .inspection h3,.inspection .gift-list,.inspection p,.inspection .secret-coord-btn,.inspection .pixel-main:last-child {grid-column:1/-1;}
+  .inspection h3 {font-size:18px;padding-inline:20px;}
+  .inspection .gift-list {margin:6px auto;}
+  .inspection p {font-size:13px;line-height:1.28;margin:0 0 6px;}
+  .inspection .secret-coord-btn {justify-self:center;margin:0 0 5px;}
+  .inspection .pixel-main {min-height:44px;font-size:15px;line-height:1;}
+  .inspection .parcel-skip {font-size:13px;}
+}
+@media(max-height:500px) and (orientation:landscape) and (max-width:740px) {
+  .inspection {border-width:10px;padding:0 3px;column-gap:4px;}
+  .inspection .parcel-close {top:-9px;right:-11px;}
+  .inspection h3 {font-size:16px;}
+  .inspection .gift-list {gap:4px;margin:5px auto;}
+  .inspection .gift-list button {width:44px;height:44px;padding:1px;}
+  .inspection .gift-list img {width:35px;height:35px;}
+  .inspection .pixel-main {font-size:13px;border-width:6px;}
+  .inspection .pixel-main img,.inspection .parcel-skip svg {display:none;}
 }
 /* Anya's colors. Brass trim and light paper stay consistent across rooms. */
 :root { --spruce:url('assets/ui/spruce.svg'); --sky:url('assets/ui/sky.svg'); }

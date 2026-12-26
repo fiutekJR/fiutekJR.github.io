@@ -115,9 +115,9 @@ window.SITE_CONTENT = {
       'Тсс! Мы подслушиваем.'
     ],
     treeQuips: [
-      'Дымок, шарик не трогай…',
+      'Небо и трава. Экологично)',
       'Ой, снег за шиворот!',
-      'А это что за шарик?',
+      'И это у нас мини-ёлка?!',
       'Рыжик, я вижу твой хвост)'
     ],
     treeSecretToast: 'Нашла секретный шар № 67!'
@@ -269,7 +269,7 @@ window.SITE_CONTENT = {
         retort: 'Давайте лучше селфи!'
       }
     ],
-    whisperSpeaker: 'Шёпотом',
+    whisperSpeaker: 'Филлер про котов',
     whisperLines: [
       { actor: 'ryzhik', speaker: 'Рыжик' },
       { actor: 'dymok', speaker: 'Дымок' }
@@ -282,9 +282,9 @@ window.SITE_CONTENT = {
     beat2SideComment: { actor: 'dymok', speaker: 'Дымок', text: 'Записываю.' },
     beat2Choices: [
       {
-        id: 'snacks', label: 'Торговаться', say: 'За пачку Pocky признаюсь.',
+        id: 'snacks', label: 'Кинуть на харизму', say: 'Рыжик, ну отдай Pocky)',
         speaker: 'Пломбир', speakerIdx: 1,
-        topBubble: 'Рыжик, верни пачку.',
+        topBubble: 'Двадцать. Отдавай.',
         sideComment: { actor: 'ryzhik', speaker: 'Рыжик', text: 'Я только понюхал!' },
         reply: 'Зубами?',
         clause: 'Pocky отдать Ане. Рыжику отойти на два хвоста.'
@@ -397,9 +397,9 @@ window.SITE_CONTENT = {
         id: 'sweets',
         icon: 'candy',
         title: 'Сладости',
-        tag: 'Pocky, мармеладные суши и Fini',
+        tag: 'Pocky, мармеладные суши и персиковые Fini',
         effect: 'sparkles',
-        note: 'Pocky, мармеладные суши и персиковые Fini. Рыжик уже просил поделиться.'
+        note: 'По итогам соцопроса 100% Ань выбрали киндер и кислые мармеладки)'
       },
       {
         id: 'redbull',
@@ -420,10 +420,10 @@ window.SITE_CONTENT = {
       {
         id: 'onepiece',
         icon: 'compass',
-        title: 'Артефакты из One\u00A0Piece',
+        title: 'Катана Зоро и три киндера',
         tag: 'Kinder Joy Funko Pop · катана Зоро',
         effect: 'compass',
-        note: 'Три Kinder Joy и мини-катана Зоро. Проверь координаты на бирке.',
+        note: 'Зоро уже нашёл Ван Пис. Осталось сказать Зоро)',
         secretCode: '67° N',
         secretToast: 'Координаты 67° N найдены!'
       }
@@ -493,10 +493,11 @@ window.SITE_CONTENT = {
     },
     {
       id: 'agent-67',
-      icon: 'star67',
-      title: 'Агент 67',
+      icon: 'amphora',
+      lockedTitle: 'Тайник № 67',
+      title: 'Археолог Кошачьего совета',
       hint: 'Найди 3 пасхалки с числом 67.',
-      unlockedText: 'Код 67 взломан.'
+      unlockedText: 'У Робин теперь есть напарница)'
     },
     {
       id: 'garland',

@@ -21,6 +21,7 @@
     compass: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15.5,8.5 13.6,13.6 8.5,15.5 10.4,10.4"/></svg>',
     box: '<svg viewBox="0 0 24 24"><path d="M3 9h18v11H3z"/><path d="M2 5h20v4H2z"/><path d="M12 5v15"/><path d="M12 5c-1.5-2.5-4.5-2.5-4.5-.5S10 5 12 5Z"/><path d="M12 5c1.5-2.5 4.5-2.5 4.5-.5S14 5 12 5Z"/></svg>',
     star67: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .8-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.4 9.2l6-.8L12 3Z"/></svg>',
+    amphora: '<svg viewBox="0 0 24 24"><path d="M8 3h8M10 3v3c0 2-4 3-4 7 0 3 2 5 4 7v1h4v-1c2-2 4-4 4-7 0-4-4-5-4-7V3M9 7C2 4 1 11 6 13M15 7c7-3 8 4 3 6M7 11h10M7 15h10"/></svg>',
     bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3Z"/></svg>',
     gamepad: '<svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="5"/><path d="M7.5 10v4M5.5 12h4"/><circle cx="15.8" cy="11" r="1"/><circle cx="18" cy="13" r="1"/></svg>',
     spark: '<svg viewBox="0 0 24 24"><path d="M12 2l2.1 6.9L21 11l-6.9 2.1L12 20l-2.1-6.9L3 11l6.9-2.1L12 2Z"/></svg>',
@@ -145,7 +146,6 @@
   let currentSheet = null;
   let currentNear = null;
   let toastTimer = null;
-  let delayedToastTimer = null;
   let bubbleTimer = null;
   let resetConfirmTimer = null;
   let resetConfirmPending = false;
@@ -366,7 +366,6 @@
 
   function hideToast() {
     clearTimeout(toastTimer);
-    clearTimeout(delayedToastTimer);
     els.toast.hidden = true;
   }
 
@@ -419,12 +418,8 @@
       if (secrets) secrets.textContent = Math.min(3,state.secrets67.length) + '/3';
     }
     const unlocked = state.secrets67.length >= 3 && unlockAchievement('agent-67');
-    if (!unlocked && toastText) {
-      showToast(toastText, 3100);
-    } else if (toastText) {
-      clearTimeout(delayedToastTimer);
-      delayedToastTimer = window.setTimeout(() => showToast(toastText, 3000), 1600);
-    }
+    // Уведомление о третьей находке уже содержит награду. Не перебиваем его второй подсказкой.
+    if (!unlocked && toastText) showToast(toastText, 3100);
   }
 
   function showVolume(input, value) {
@@ -1297,7 +1292,7 @@
 
   const replyArt = {
     pass: 'game/mini-anya-blush.png', lawyer: 'game/item-redbull.png', objection: 'ui/lens.svg',
-    snacks: 'game/item-sushi.png', supreme: 'court/judge-dymok.png', code67: 'ui/heart.svg',
+    snacks: 'ui/d20.svg', supreme: 'court/judge-dymok.png', code67: 'ui/heart.svg',
     count:'court/judge-ryzhik.png', witness:'ui/letter.svg', claim:'court/court-gavel.png',
     paws:'ui/lens.svg', vote:'court/judge-plombir-happy.png', read:'ui/blue-heart.svg',
     seal:'wax-seal.png', hug:'game/item-plushcat.png', judge:'ui/heart.svg'
@@ -1482,14 +1477,24 @@
     } else if (councilStep === 'r2' && councilReply2) {
       world.setCourtWhispering(false);
       world.clearCourtBubbles();
+      const rolled = councilReply2.id === 'snacks';
+      const rollTime = rolled ? 340 : 0;
       world.setPlayerEmotion(councilReply2.id === 'supreme' ? 'pout' : 'happy', 5.0);
       const spIdx = councilReply2.speakerIdx;
-      world.setCourtTalking(spIdx, 2.0);
-      world.addCourtBubble(actorKeyByIdx(spIdx), councilReply2.topBubble, {
-        tone: councilReply2.id === 'supreme' ? 'grumble' : 'talk',
-        sticky: true,
-        speaker: C.cats[spIdx]?.name || 'Рыжик'
-      });
+      const judgeSpeaks = () => {
+        world.setCourtTalking(spIdx, 2.0);
+        world.addCourtBubble(actorKeyByIdx(spIdx), councilReply2.topBubble, {
+          tone: councilReply2.id === 'supreme' ? 'grumble' : 'talk',
+          sticky: true,
+          speaker: C.cats[spIdx]?.name || 'Рыжик'
+        });
+      };
+      if (rolled) {
+        AudioFX.playDice();
+        courtCueTimers.push(window.setTimeout(judgeSpeaks, rollTime));
+      } else {
+        judgeSpeaks();
+      }
       if (councilReply2.sideComment) {
         const sc = councilReply2.sideComment;
         const scIdx = sc.actor === 'ryzhik' ? 0 : sc.actor === 'dymok' ? 2 : 1;
@@ -1497,14 +1502,15 @@
           if (councilStep !== 'r2' || !isInCouncilLocation()) return;
           world.addCourtBubble(sc.actor, sc.text, { sticky: true, speaker: sc.speaker });
           world.setCourtTalking(scIdx, 1.4);
-        }, 850));
+        }, 850 + rollTime));
       }
 
-      typeTarget = { text: councilReply2.reply, idx: spIdx };
+      typeTarget = { text: councilReply2.reply, idx: spIdx, delay: 1250 + rollTime };
       html = `
         <div class="court-box" data-court-action="skip-type">
           <div class="court-top">
             <span class="court-speaker">${councilReply2.speaker}</span>
+            ${rolled ? `<img class="rolled-die" src="assets/${replyArt.snacks}" alt="На кубике выпало 20">` : ''}
             <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
           </div>
           <p id="court-line" class="court-line">${councilReply2.reply}</p>
@@ -1579,7 +1585,7 @@
     els.courtDock.scrollTop = 0;
 
     if (typeTarget) {
-      startTypewriter(typeTarget.text, typeTarget.idx, councilStep === 'ruling' ? 1100 : 1250);
+      startTypewriter(typeTarget.text, typeTarget.idx, typeTarget.delay ?? (councilStep === 'ruling' ? 1100 : 1250));
     } else if (councilJustStamped) {
       councilJustStamped = false;
       courtCueTimers.push(window.setTimeout(() => {
@@ -2655,7 +2661,7 @@
         <li class="award-row ${ok ? 'unlocked' : ''}">
           <span class="award-badge" aria-hidden="true">${ICONS[a.icon] || ICONS.spark}</span>
           <span>
-            <span class="award-title">${a.title}</span>
+            <span class="award-title">${ok ? a.title : a.lockedTitle || a.title}</span>
             <span class="award-desc">${ok ? a.unlockedText : a.hint}</span>
           </span>
           <span class="award-mark" role="img" aria-label="${ok ? 'Получено' : 'Не получено'}">${ok ? ICONS.check : ''}</span>
