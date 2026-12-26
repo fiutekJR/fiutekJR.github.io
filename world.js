@@ -50,6 +50,8 @@ window.RoomWorld = (() => {
     anyaIdle: 'assets/game/mini-anya.png',
     anyaBack: 'assets/game/mini-anya-back.png',
     anyaLetter: 'assets/game/mini-anya-letter.png',
+    anyaContented: 'assets/game/mini-anya-contented.png',
+    anyaShy: 'assets/game/mini-anya-shy.png',
     anyaBlush: 'assets/game/mini-anya-blush.png',
     anyaSurprised: 'assets/game/mini-anya-surprised.png',
     anyaHappy: 'assets/game/mini-anya-happy.png',
@@ -372,6 +374,8 @@ window.RoomWorld = (() => {
         newViewH = VIEW_H;
         newViewW = Math.min(getWorldW(), Math.round(VIEW_H * aspect));
       }
+      w.canvasLeft = canvas.offsetLeft;
+      w.canvasTop = canvas.offsetTop;
       w.pxWidth = rect.width;
       w.pxHeight = rect.height;
       w.viewW = newViewW;
@@ -622,7 +626,7 @@ window.RoomWorld = (() => {
       w.court.judges.forEach((j) => { j.happyTimer = 2.6; });
       spawnFloatingHeart(COURT_JURY.x - 42, COURT_JURY.baseY - 89, '');
       spawnFloatingHeart(COURT_JURY.x + 28, COURT_JURY.baseY - 89, 'Мяу!');
-      addCourtBubble('jury', label, { duration: 2.7, speaker: 'Присяжные', panToJury });
+      addCourtBubble('jury', label, { duration: 2.7, speaker: 'Присяжные', panToJury, sticky: w.court.dialogOpen });
     }
 
     function triggerProtestJump() {
@@ -648,6 +652,7 @@ window.RoomWorld = (() => {
 
     function enterLocation(loc, opts = {}) {
       w.player.landAudibly = false;
+      clearPat();
       w.player.idleTime = .4;
       clearBubble();
       clearCourtBubbles();
@@ -1057,6 +1062,124 @@ window.RoomWorld = (() => {
 
     let dragPointerId = null;
 
+    // Прозрачная кнопка следует за фигуркой. Она принимает касания раньше холста,
+    // поэтому поглаживание не двигает Аню и не переключает реплики суда.
+    const patZone = document.getElementById('anya-zone');
+    const patButton = document.getElementById('pat-anya');
+    const patLabel = document.getElementById('anya-reaction');
+    let patPointer = null;
+    let patUntil = 0;
+    let patIndex = 0;
+    let patSprite = null;
+    let lastPatSound = -1;
+    let lastPatHeart = -1;
+    let patLayout = '';
+
+    function clearPat() {
+      patPointer = null;
+      patUntil = 0;
+      patSprite = null;
+      canvas.parentElement.style.removeProperty('--pat-face');
+      patLabel.hidden = true;
+      patZone.querySelectorAll('.pat-heart').forEach(node => node.remove());
+    }
+
+    function showPat(reaction) {
+      if (patSprite !== reaction.sprite) {
+        patSprite = reaction.sprite;
+        canvas.parentElement.style.setProperty('--pat-face', 'url("' + SPRITE_URLS[patSprite] + '")');
+      }
+      patUntil = w.elapsed + 1.85;
+      patLabel.hidden = false;
+      if (patLabel.textContent !== reaction.text) patLabel.textContent = reaction.text;
+      if (w.elapsed - lastPatHeart > .24 && !reduceMotion.matches) {
+        const heart = document.createElement('i');
+        heart.className = 'pat-heart';
+        heart.setAttribute('aria-hidden', 'true');
+        heart.addEventListener('animationend', () => heart.remove(), {once:true});
+        patZone.append(heart);
+        lastPatHeart = w.elapsed;
+      }
+    }
+
+    function patAnya() {
+      if (patZone.hidden || w.paused || w.mode !== 'explore') return;
+      callbacks.onUserMoved?.();
+      clearBubble();
+      showPat(C.world.anyaPats[patIndex++ % C.world.anyaPats.length]);
+      if (w.elapsed - lastPatSound > .35) {
+        AudioFX.playHeadPat();
+        lastPatSound = w.elapsed;
+      }
+    }
+
+    function bindPatButton(patButton) {
+      patButton.addEventListener('pointerdown', e => {
+        if (!e.isPrimary || e.button !== 0 || patPointer) return;
+        patPointer = { id:e.pointerId, x:e.clientX, y:e.clientY, since:w.elapsed, distance:0 };
+        try { patButton.setPointerCapture(e.pointerId); } catch { patPointer = null; }
+        patAnya();
+      });
+      patButton.addEventListener('pointermove', e => {
+        if (patPointer?.id !== e.pointerId) return;
+        const rect = patButton.getBoundingClientRect();
+        if (e.clientX < rect.left-12 || e.clientX > rect.right+12 ||
+            e.clientY < rect.top-12 || e.clientY > rect.bottom+12) {
+          patPointer = null;
+          return;
+        }
+        patPointer.distance += Math.hypot(e.clientX-patPointer.x, e.clientY-patPointer.y);
+        patPointer.x = e.clientX;
+        patPointer.y = e.clientY;
+        if (patPointer.distance >= 24) {
+          patPointer.distance = 0;
+          showPat(C.world.anyaStroke);
+        }
+      });
+      for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+        patButton.addEventListener(event, e => {
+          if (patPointer?.id === e.pointerId) patPointer = null;
+        });
+      }
+      patButton.addEventListener('click', e => { if (!e.detail) patAnya(); });
+      patButton.addEventListener('keydown', e => {
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+      });
+      patButton.addEventListener('contextmenu', e => e.preventDefault());
+    }
+    bindPatButton(patButton);
+
+    function syncPatZone(groundY, height) {
+      const p = w.player;
+      const active = !w.paused && w.mode === 'explore' &&
+        !(w.hugUntil > w.elapsed) && !(w.location === 'court' && w.court.walkInTargetX !== null);
+      if (patZone.hidden === active) patZone.hidden = !active;
+      if (!active) {
+        if (patUntil || patPointer) clearPat();
+        return;
+      }
+      if (patPointer && w.elapsed - patPointer.since >= .6) {
+        if (patSprite !== C.world.anyaStroke.sprite || patLabel.textContent !== C.world.anyaStroke.text) {
+          showPat(C.world.anyaStroke);
+        }
+        patUntil = w.elapsed + 1.6;
+      }
+      if (patUntil && w.elapsed >= patUntil) clearPat();
+      const x = Math.round((p.x - Math.round(w.camX)) * w.pxWidth / w.viewW);
+      const y = Math.round((groundY + p.jumpY - height) * w.pxHeight / w.viewH);
+      const key = [x, y, height, w.location, w.nearestStation?.id, w.pxWidth, w.pxHeight, w.viewH, w.viewW, w.canvasLeft, w.canvasTop].join('/');
+      if (key === patLayout) return;
+      patLayout = key;
+      patZone.style.transform = 'translate(' + (w.canvasLeft + x) + 'px,' + (w.canvasTop + y) + 'px)';
+      patButton.style.width = Math.max(42, Math.round(height * .49 * w.pxWidth / w.viewW)) + 'px';
+      patZone.style.setProperty('--pat-height', Math.round(height * w.pxHeight / w.viewH) + 'px');
+      patZone.style.setProperty('--pat-y', y + 'px');
+      // В начале игры и у дивана над головой Ани сидят коты. Приподнимем подпись над ними.
+      const lift = w.location === 'home' && w.nearestStation?.kittens ? 56 * w.pxHeight / w.viewH : 0;
+      patZone.style.setProperty('--pat-lift', Math.round(lift) + 'px');
+      patLabel.style.left = Math.max(118 - x, Math.min(0, w.pxWidth - 118 - x)) + 'px';
+    }
+
     function onPointerDown(e) {
       if (w.paused || (w.location === 'box' && w.box.dialogOpen)) return;
       e.preventDefault();
@@ -1074,6 +1197,9 @@ window.RoomWorld = (() => {
 
       const ww = getWorldW();
       const worldX = Math.max(46, Math.min(ww - 46, w.camX + lx));
+
+      // При чтении тап по холсту (включая самих судей) продолжает диалог.
+      if (w.location === 'court' && w.court.dialogOpen && callbacks.isReadingCourt?.()) return;
 
       // 1. Явный клик по активной розовой кнопке взаимодействия НАД ближайшим предметом!
       const ir = w.activeInteractRect;
@@ -1156,12 +1282,7 @@ window.RoomWorld = (() => {
         }
       }
 
-      // 4. Тап прямо по стоящей Ане -> весёлый прыжок
-      if (Math.abs(w.player.vx) < 20 && Math.abs(worldX - w.player.x) < 26 && ly > GROUND_Y - 102 && ly < GROUND_Y + 8) {
-        triggerJump(false);
-        return;
-      }
-
+      // Тап по стоящей Ане теперь принимает кнопка над спрайтом. Прыжок остаётся на панели и клавиатуре.
       // A deliberate tap on a prop is distinct from walking past it.
       if (w.location === 'home') {
         const hit = STATION_DEFS.find(st => Math.abs(worldX - st.x) < st.w / 2 &&
@@ -1201,7 +1322,7 @@ window.RoomWorld = (() => {
           ly >= ir.y - 10 &&
           ly <= ir.y + ir.h + 14
         );
-        canvas.style.cursor = overInteract ? 'pointer' : 'default';
+        canvas.style.cursor = overInteract || (w.court.dialogOpen && callbacks.isReadingCourt?.()) ? 'pointer' : 'default';
         return;
       }
       if (!w.game.active) return;
@@ -1252,6 +1373,7 @@ window.RoomWorld = (() => {
     }
 
     function onWindowBlur() {
+      patPointer = null;
       w.holdLeft = false;
       w.holdRight = false;
       w.keys.left = false;
@@ -2181,6 +2303,7 @@ window.RoomWorld = (() => {
         const left = pair ? width/2 + (i ? 5 : -5-boxW) : Math.max(9,Math.min(width-boxW-9,x-boxW/2));
         const y = (b.actor === 'jury' ? 212 : 144) * height / w.viewH;
         node.className = b.whisper ? 'voice whisper' : 'voice';
+        node.classList.toggle('previous', ct.dialogOpen && b !== ct.bubbles.at(-1));
         node.style.left = left+'px';
         node.style.width = boxW+'px';
         node.style.bottom = (height-y)+'px';
@@ -2508,7 +2631,7 @@ window.RoomWorld = (() => {
 
       const floatY = Math.sin(w.elapsed * 4.2) * 2.4;
       if (w.location === 'home') {
-        if (w.lockedStations.has(st.id) || w.player.bubbleTimer > 0 || w.hugUntil > w.elapsed) return;
+        if (w.lockedStations.has(st.id) || w.player.bubbleTimer > 0 || w.hugUntil > w.elapsed || (st.kittens && patSprite)) return;
         const y = st.baseY - st.h - 18 + floatY;
         w.activeInteractRect = { stationId: st.id, x: st.x - 14, y: y - 14, w: 28, h: 28 };
         ctx.save();
@@ -2582,12 +2705,18 @@ window.RoomWorld = (() => {
       const facingJudgesAtDesk = w.location === 'court' && !isMoving && (w.court.dialogOpen || w.court.locked || nearCourtDesk || nearCourtJury);
       const groundY = (w.location === 'court' && (w.court.dialogOpen || w.court.locked || nearCourtDesk)) ? 422 : GROUND_Y;
 
+      const targetH = w.location === 'court' ? 114 : 104;
+      syncPatZone(groundY, targetH);
+      const patted = patSprite && sprites[patSprite]?.naturalWidth;
+
       let sprite = sprites.anyaIdle;
       let flipX = false;
       let isFrontIdle = true;
 
       if (w.hugUntil > w.elapsed && w.location === 'home' && sprites.anyaLetter?.naturalWidth) {
         sprite = sprites.anyaLetter;
+      } else if (patted && !isMoving && !inCatchPose) {
+        sprite = sprites[patSprite];
       } else if (facingJudgesAtDesk && sprites.anyaBack?.complete && sprites.anyaBack.naturalWidth > 0) {
         sprite = sprites.anyaBack;
         isFrontIdle = false;
@@ -2645,7 +2774,6 @@ window.RoomWorld = (() => {
       ctx.scale((flipX ? -1 : 1) * p.scaleX, p.scaleY + idleBreath);
 
       if (sprite && sprite.complete && sprite.naturalWidth > 0) {
-        const targetH = w.location === 'court' ? 114 : 104;
         const targetW = targetH * (sprite.naturalWidth / sprite.naturalHeight);
         ctx.imageSmoothingEnabled = false;
         // Frame 3 retains a white matte between the legs. Clip the gap in
@@ -2678,7 +2806,7 @@ window.RoomWorld = (() => {
       ctx.restore();
 
       // Живой аккуратный значок эмоции над головой Ани, когда она стоит к нам спиной за столиком суда!
-      if (facingJudgesAtDesk && p.emotion && p.emotion !== 'neutral') {
+      if (!patted && facingJudgesAtDesk && p.emotion && p.emotion !== 'neutral') {
         const badgeText = p.emotion === 'surprised'
           ? '!'
           : p.emotion === 'blush'
@@ -2712,7 +2840,7 @@ window.RoomWorld = (() => {
       }
 
       // Облачко реплики Ани (высоко в чистой зоне обоев, никогда не перекрывает котов!)
-      if (p.bubbleTimer > 0 && p.bubbleText) {
+      if (!patted && p.bubbleTimer > 0 && p.bubbleText) {
         ctx.save();
         ctx.font = '600 11px "Golos Text", sans-serif';
         const maxW = Math.min(212, w.viewW - 22);
@@ -3096,6 +3224,7 @@ window.RoomWorld = (() => {
       celebrateRoomComplete,
       sayBubble,
       clearBubble,
+      bindPatButton,
       setPlayerEmotion,
       setVisited,
       setStoryState,
@@ -3117,6 +3246,7 @@ window.RoomWorld = (() => {
         jumpY: Math.round(w.player.jumpY),
         catchTimer: Number(w.player.catchTimer.toFixed(2)),
         bubbleActive: w.player.bubbleTimer > 0,
+        patSprite,
         playerEmotion: w.player.emotion,
         nearest: w.nearestStation?.id || null,
         interactRect: w.activeInteractRect ? { ...w.activeInteractRect } : null,

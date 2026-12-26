@@ -741,6 +741,12 @@ window.FestiveAudio = (() => {
     texture(.35, 1050, [0,.5,.12,.7,.4,0], .09);
   }
 
+  function playHeadPat() {
+    if (!canPlaySfx()) return;
+    texture(.25, 1280, [0, .35, 1, .46, .22, 0], .027, .7);
+    playBell(0, { gain: .027, duration: .46, base: 740, dest: effectsGain, delay: .04 });
+  }
+
   function playMap() {
     if (!canPlaySfx()) return;
     texture(.21, 1480, [0,.8,.2,.6,.1,0], .07);
@@ -1040,6 +1046,7 @@ window.FestiveAudio = (() => {
     playFrost,
     playShutter,
     playBulb,
+    playHeadPat,
     playPurr,
     playAnya,
     stopAnya,

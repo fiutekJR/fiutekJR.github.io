@@ -60,6 +60,36 @@ html, body,.app-shell { overflow:clip; }
 .app-shell.in-box .controls-dock button:not(.ready):not(.pressed) {border-image-source:var(--berry);}
 .app-shell:is(.in-council,.in-box) .dpad-group {gap:4px;}
 
+/* Реакция над головой Ани. Область кнопки совпадает с фигуркой на холсте. */
+#anya-zone {position:absolute;top:0;left:0;z-index:4;width:0;height:0;pointer-events:none;}
+#pat-anya {height:calc(var(--pat-height) + 6px);appearance:none;position:absolute;top:-3px;left:0;transform:translateX(-50%);
+  pointer-events:auto;touch-action:none;cursor:pointer;background:transparent;
+  margin:0;padding:0;border:0;box-shadow:none;outline-offset:2px;transition:none;
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;}
+#pat-anya:focus-visible {outline:2px dashed #e2f6ff;}
+#anya-reaction {position:absolute;bottom:calc(9px + var(--pat-lift));display:flex;align-items:center;gap:7px;
+  transform:translateX(-50%);white-space:nowrap;filter:drop-shadow(0 2px 1px #38201838);
+  border:7px solid transparent;border-image:var(--paper) 6 fill / 9px;
+  padding:1px 5px 2px;font:700 14px/1.2 var(--font-body);color:#542d30;}
+#anya-reaction::before,.pat-heart {content:"";width:19px;height:16px;
+  image-rendering:pixelated;background:url('assets/ui/blue-heart.svg') center/contain no-repeat;}
+.pat-heart {position:absolute;left:16px;top:20px;animation:pat-float .92s ease-out both;}
+@keyframes pat-float {
+  0% {transform:translate(0,12px) scale(.5);opacity:0;}
+  25% {transform:translate(10px,4px) scale(1.1);opacity:1;}
+  70% {opacity:1;}
+  100% {transform:translate(21px,-17px) scale(.8);opacity:0;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #anya-reaction {animation:pat-in .2s ease-out;}
+  @keyframes pat-in {from {transform:translate(-50%,5px);opacity:0;}}
+}
+@media (max-height:500px) {
+  #anya-reaction {bottom:calc(6px + var(--pat-lift));gap:5px;font-size:12px;padding:0 3px;}
+  #anya-reaction::before {width:15px;height:13px;}
+}
+
+
 /* Speech is positioned in screen pixels by the stage camera. */
 .world-canvas {transition-property:none;}
 #voices {position:absolute;inset:0;z-index:3;pointer-events:none;}
@@ -90,6 +120,19 @@ html, body,.app-shell { overflow:clip; }
 .voice::after {bottom:-11px;border-width:9px 8px 0;border-top-color:#fff4d9;}
 .voice.whisper span {font-style:italic;color:#64434a;}
 .voice.whisper b {border-style:dashed;}
+.voice.previous {filter:brightness(.91) saturate(.8);}
+#world-wrap:has(.jury-reply) #anya-reaction {bottom:auto;top:calc(var(--pat-height) + 8px);}
+.app-shell.in-council:has(.court-dialog-open) #toast {
+  top:max(3px,env(safe-area-inset-top));left:calc(50% + 28px);max-width:calc(100% - 190px);
+  border-width:5px;border-image-width:8px;padding:2px 6px 4px;font-size:12px;line-height:1.16;
+}
+@media (max-width:360px) {
+  .app-shell.in-council:has(.court-dialog-open) #toast {left:50%;max-width:calc(100% - 135px);}
+}
+@media (max-height:500px) and (orientation:landscape) {
+  .app-shell.in-council:has(.court-dialog-open) #toast {left:29%;max-width:calc(58% - 12px);}
+  #world-wrap:has(.jury-reply) #anya-reaction {top:calc(7px - var(--pat-y));}
+}
 .app-shell .court-dock {left:12px;right:12px;bottom:var(--safe-bottom);max-height:75%;padding:0;overflow-y:auto; overscroll-behavior:contain;}
 #court-dock .court-box {
   background:none; border:12px solid transparent;border-image:var(--paper) 6 fill / 14px;
@@ -140,6 +183,25 @@ html, body,.app-shell { overflow:clip; }
   background:none;box-shadow:none;border-radius:0;color:#fff8e4;font:600 clamp(17px,4.6vw,20px)/1.1 var(--pixel);
 }
 #court-dock .court-next-btn {border-image-source:var(--wood);}
+#court-dock .court-tap {width:fit-content;max-width:100%;margin-inline:auto;min-height:48px;
+  padding:0 12px 2px;gap:11px;font-size:17px;border-image-source:var(--spruce);}
+#court-dock .court-tap .rolled-die {width:26px;height:26px;margin:0;}
+#court-dock .court-tap .reply-arrow {width:11px;height:15px;}
+#court-dock .court-tap:focus-visible {outline:2px dashed #fff8df;outline-offset:-7px;}
+@media (prefers-reduced-motion:no-preference) {
+  #court-dock .court-tap .reply-arrow {animation:next-cue 1.25s ease-in-out infinite;}
+  @keyframes next-cue {50% {transform:translateX(3px);}}
+}
+@media (orientation:landscape) and (max-height:500px) {
+  #court-dock:has(.court-tap) {padding-top:28svh;bottom:12svh;}
+  #court-dock .court-tap {width:100%;padding-inline:3px;gap:6px;font-size:16px;position:relative;}
+  #court-dock .court-tap::before {content:"";position:absolute;bottom:calc(100% + 6px);
+    left:0;width:100%;height:28svh;background:var(--judge) center bottom/contain no-repeat;
+    image-rendering:pixelated;filter:drop-shadow(0 1px 5px #a8653638);}
+  .in-council .court-dialog-open .world-wrap:has(.court-tap) {
+    background:radial-gradient(ellipse at 79% 50%, #573225, #251316 34%);
+  }
+}
 #court-dock .court-paths {display:grid;grid-template-columns:1fr 1.2fr;gap:7px;}
 #court-dock .court-paths [data-court-action=court-to-whisper] {border-image-source:var(--sky);color:#23445a;}
 .verdict-options button svg,.parcel button svg {width:20px;height:20px;}
@@ -934,10 +996,11 @@ html, body,.app-shell { overflow:clip; }
 #court-dock .anya-answer .court-next-btn {grid-column:1/-1;}
 #court-dock .anya-answer .court-next-btn:focus-visible {outline:2px dashed #fff4d9;outline-offset:-7px;}
 .anya-portrait {
+  padding:0;touch-action:none;cursor:pointer;
   position:relative;display:block;width:48px;height:53px;overflow:hidden;
   border-bottom:2px solid #bf7a63;background:linear-gradient(transparent,#f9d3b3);
 }
-.anya-portrait img {position:absolute;width:53px;height:auto;left:50%;top:1px;transform:translateX(-50%);image-rendering:pixelated;}
+.anya-portrait img {pointer-events:none;content:var(--pat-face,normal);position:absolute;width:53px;height:auto;left:50%;top:1px;transform:translateX(-50%);image-rendering:pixelated;}
 .anya-words {display:grid;gap:3px;font:600 15px/1.26 var(--font-body);}
 .anya-words b {font:600 18px/1 var(--pixel);color:#943956;}
 .anya-words span {min-height:2.52em;}

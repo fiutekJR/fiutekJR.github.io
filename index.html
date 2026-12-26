@@ -17,7 +17,7 @@
   <link rel="preload" href="assets/room/sounds.wav?v=2" as="fetch" crossorigin>
   <link rel="preload" href="fonts/PixelifySans.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="styles.css?v=67.15">
-  <link rel="stylesheet" href="adventure.css?v=67.30">
+  <link rel="stylesheet" href="adventure.css?v=67.32">
 </head>
 <body>
   <canvas id="snow-canvas" aria-hidden="true"></canvas>
@@ -77,6 +77,10 @@
     <main id="world-stage" class="world-stage">
       <div id="world-wrap" class="world-wrap">
         <canvas id="world-canvas" class="world-canvas" aria-label="Интерактивная пиксельная новогодняя комната для Ани"></canvas>
+        <div id="anya-zone" hidden>
+          <button type="button" id="pat-anya" aria-label="Погладить Аню"></button>
+          <span id="anya-reaction" role="status" aria-atomic="true" hidden></span>
+        </div>
         <div id="world-hint" class="world-hint" hidden>
           <span>Нажми на котов у окна</span>
         </div>
@@ -243,11 +247,11 @@
       </section>
     </article>
   </dialog>
-  <script src="content.js?v=67.30"></script>
-  <script src="audio.js?v=67.29"></script>
+  <script src="content.js?v=67.32"></script>
+  <script src="audio.js?v=67.32"></script>
   <script src="winter.js?v=67.15"></script>
-  <script src="world.js?v=67.26"></script>
+  <script src="world.js?v=67.32"></script>
   <script src="keepsakes.js?v=67.29"></script>
-  <script src="app.js?v=67.31"></script>
+  <script src="app.js?v=67.32"></script>
 </body>
 </html>

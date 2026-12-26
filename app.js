@@ -163,7 +163,7 @@
   let juryTapIdx = 0;
   let curtainTimers = [];
   let curtainFinishCb = null;
-  let typeDelay = null;
+  let revealLine = null;
   let typeTimer = null;
   let typeFullText = '';
 
@@ -208,8 +208,7 @@
   }
 
   function stopTypewriter() {
-    clearTimeout(typeDelay);
-    typeDelay = null;
+    revealLine = null;
     if (typeTimer) {
       clearInterval(typeTimer);
       typeTimer = null;
@@ -229,6 +228,7 @@
   // Первое нажатие во время печати раскрывает фразу. Судьи ждут кнопки «Продолжить».
   function sayAnswer(text, face, next) {
     clearCourtCues();
+    hideToast();
     stopTypewriter();
     world.clearCourtBubbles();
     world.setCourtTalking(null);
@@ -236,12 +236,13 @@
     const timed = AudioFX.playAnya(text);
     const panel = document.createElement('div');
     panel.className = 'court-box anya-answer is-typing';
-    panel.innerHTML = '<span class="anya-portrait"><img alt=""></span>' +
+    panel.innerHTML = '<button type="button" class="anya-portrait" aria-label="Погладить Аню на портрете"><img alt=""></button>' +
       '<span class="anya-words"><b>Аня</b><span></span></span>' +
       '<button type="button" class="court-next-btn">Показать целиком</button>';
     panel.querySelector('.anya-portrait img').src = 'assets/game/mini-anya-' + face + '.png';
     const line = panel.querySelector('.anya-words span');
-    const button = panel.querySelector('button');
+    world.bindPatButton(panel.querySelector('.anya-portrait'));
+    const button = panel.querySelector('.court-next-btn');
     button.setAttribute('aria-description', 'Аня. ' + text);
     const keyboard = els.courtDock.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
     els.courtDock.replaceChildren(panel);
@@ -260,54 +261,39 @@
         if (n >= text.length) showFullAnswer();
         else line.textContent = text.slice(0, n);
       };
+      revealLine = () => { AudioFX.stopAnya(); showFullAnswer(); };
       typeTimer = window.setInterval(reveal, 20);
       reveal();
     }
     if (keyboard) button.focus({preventScroll:true});
-    // Если печать закончится между нажатием и отпусканием, это всё ещё «Показать целиком».
-    let pressedWhileTyping = false;
-    const rememberPress = () => { pressedWhileTyping = panel.classList.contains('is-typing'); };
-    button.onpointerdown = rememberPress;
-    button.onkeydown = (event) => {
-      if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) rememberPress();
-    };
-    panel.onclick = (event) => {
+    button.onclick = () => {
       if (!panel.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
-      if (pressedWhileTyping || panel.classList.contains('is-typing')) {
-        pressedWhileTyping = false;
-        AudioFX.stopAnya();
-        showFullAnswer();
-        return;
-      }
-      if (event.target !== button) return;
       const focusNext = button.matches(':focus-visible');
       clearCourtCues();
       next();
-      if (focusNext) els.courtDock.querySelector('.court-next-btn,.court-choice-btn')?.focus({preventScroll:true});
+      if (focusNext) focusCourtAction();
     };
   }
 
-  function startTypewriter(text, speakerIdx, delay) {
+  function startTypewriter(text, speakerIdx) {
     stopTypewriter();
     typeFullText = text || '';
     const el = document.getElementById('court-line');
     if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finishTypewriterNow();
+      return;
+    }
     el.textContent = '';
-    // Сначала говорит сосед по скамье. Последняя фраза судьи появляется после него.
-    typeDelay = window.setTimeout(() => {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        finishTypewriterNow();
-        return;
-      }
-      el.classList.add('typing');
-      let i = 0;
-      typeTimer = window.setInterval(() => {
-        i += 1;
-        el.textContent = typeFullText.slice(0, i);
-        if (i > 16 && typeFullText[i - 2] === ' ') AudioFX.playTypeTick(speakerIdx);
-        if (i >= typeFullText.length) finishTypewriterNow();
-      }, 36);
-    }, delay);
+    el.classList.add('typing');
+    revealLine = finishTypewriterNow;
+    let i = 0;
+    typeTimer = window.setInterval(() => {
+      i += 1;
+      el.textContent = typeFullText.slice(0, i);
+      if (i > 16 && typeFullText[i - 2] === ' ') AudioFX.playTypeTick(speakerIdx);
+      if (i >= typeFullText.length) finishTypewriterNow();
+    }, 36);
   }
 
   function saveState() {
@@ -959,6 +945,7 @@
 
   function openCourtDialog(step) {
     clearCourtCues();
+    hideToast();
     councilStep = step;
     syncCourtUiMode(true, step !== 'decree');
     renderCourtDock();
@@ -1353,6 +1340,108 @@
       </button>`).join('');
   }
 
+  // У каждого судьи свой ход. Кнопка хранит продолжение только пока видна,
+  // поэтому после выхода из зала или повтора дела старые реплики не возвращаются.
+  function showCourtPrompt(next, label = 'Коснись экрана', icon = '', actor = 'plombir') {
+    const keyboard = els.courtDock.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'court-next-btn court-tap';
+    const portrait = actor === 'jury' ? 'jury-cat-1' : 'judge-' + actor;
+    button.style.setProperty('--judge', 'url("assets/court/' + portrait + '.png")');
+    button.innerHTML = icon + '<span>' + label + '</span><img class="reply-arrow" src="assets/ui/arrow.svg" alt="">';
+    button.onclick = () => {
+      if (!button.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
+      const keepFocus = button.matches(':focus-visible');
+      next();
+      if (keepFocus) focusCourtAction();
+    };
+    els.courtDock.replaceChildren(button);
+    els.courtDock.scrollTop = 0;
+    if (keyboard) button.focus({preventScroll:true});
+  }
+
+  function focusCourtAction() {
+    els.courtDock.querySelector('.court-next-btn,.court-choice-btn,.roam')?.focus({preventScroll:true});
+  }
+
+  function readCourtLines(lines, finalLine, showPanel, icon) {
+    let index = 0;
+    function advance() {
+      const line = lines[index++];
+      if (line) {
+        if (line.actor === 'jury') {
+          world.setCourtTalking(null);
+          world.triggerJuryCheer(line.text);
+        } else {
+          const idx = C.cats.findIndex(cat => cat.id === line.actor);
+          world.setCourtTalking(idx, 1.5);
+          world.addCourtBubble(line.actor, line.text, {
+            sticky: true, speaker: line.speaker || C.cats[idx].name,
+            whisper: line.whisper, tone: line.tone
+          });
+        }
+        // Варианты выбора появляются вместе с последней репликой.
+        // Если у судьи есть заключительная фраза внизу, она ждёт ещё одного тапа.
+        if (index < lines.length || finalLine) {
+          showCourtPrompt(advance, 'Коснись экрана', index === 1 ? icon : '', line.actor);
+          return;
+        }
+      }
+      showPanel();
+    }
+    advance();
+  }
+
+  function courtTapAction() {
+    if (els.courtDock.hidden || !isInCouncilLocation()) return null;
+    return els.courtDock.querySelector('.court-next-btn:not(:disabled)');
+  }
+
+  // Касание, начатое во время печати, только раскрывает текст, даже если
+  // последняя буква появилась, пока палец оставался на экране.
+  let typingAtPress = null;
+  let lastPromptTap = null;
+  function rememberCourtPress(e) {
+    if (e.type === 'keydown' && (e.repeat || (e.key !== 'Enter' && e.key !== ' '))) return;
+    typingAtPress = revealLine ? els.courtDock.firstElementChild : null;
+  }
+  els.worldStage.addEventListener('pointerdown', rememberCourtPress, true);
+  els.worldStage.addEventListener('keydown', rememberCourtPress, true);
+  els.worldStage.addEventListener('click', e => {
+    const target = e.target.closest('button,a,input,[role="button"]');
+    const pressed = typingAtPress;
+    typingAtPress = null;
+    if (!isInCouncilLocation() || els.courtDock.hidden || !settings.hidden ||
+        !els.awardsModal.hidden || !els.stationModal.hidden) return;
+    // Под пальцем вместо «Дальше» иногда появляется вариант ответа.
+    // Игнорируем только второй тап в том же месте при смене панели.
+    if (e.detail && lastPromptTap && target?.matches('.court-choice-btn,.court-paths button') &&
+        e.timeStamp - lastPromptTap.time < 260 &&
+        Math.hypot(e.clientX - lastPromptTap.x, e.clientY - lastPromptTap.y) < 32) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (target && !target.matches('.court-next-btn')) return;
+    const next = courtTapAction();
+    if (!next) return;
+    if (e.detail && next.classList.contains('court-tap')) {
+      lastPromptTap = { time:e.timeStamp, x:e.clientX, y:e.clientY };
+    }
+    if (revealLine || (pressed && pressed === els.courtDock.firstElementChild)) {
+      e.stopPropagation();
+      e.preventDefault();
+      revealLine?.();
+      return;
+    }
+    if (!target) {
+      e.stopPropagation();
+      next.click();
+    }
+  }, true);
+
+
   function renderCourtDock() {
     stopTypewriter();
     clearCourtCues();
@@ -1360,7 +1449,10 @@
     const ruling = C.council.appeals.flatMap(item => item.answers).find(item => item.id === state.appealId);
     const savedClause = C.council.beat2Choices.find((c) => c.id === state.councilChoice);
     let html = '';
+    const lines = [];
+    let cueIcon = '';
     let typeTarget = null;
+    const judge = (idx, text, tone) => ({ actor: actorKeyByIdx(idx), text, tone });
 
     if (['appeal','hearing','ruling'].includes(councilStep)) {
       const result = councilStep === 'ruling';
@@ -1371,16 +1463,11 @@
       world.setCourtLocked(false);
       world.clearCourtBubbles();
       world.setPlayerEmotion(result ? 'happy' : 'surprised', 3);
-      world.setCourtTalking(lead, 1.4);
-      world.addCourtBubble(actorKeyByIdx(lead), item?.line || 'Слушаю, Аня.', {sticky:true,speaker:C.cats[lead].name});
-      courtCueTimers.push(window.setTimeout(() => {
-        world.addCourtBubble(actorKeyByIdx(other),item?.aside || 'А я ничего не ел!',{sticky:true,speaker:C.cats[other].name});
-        world.setCourtTalking(other,1.3);
-      }, 720));
+      lines.push(judge(lead, item?.line || 'Слушаю, Аня.'), judge(other, item?.aside || 'А я ничего не ел!'));
       if (result) {
         typeTarget = {text:ruling.reply, idx:lead};
         html = `
-          <div class="court-box" data-court-action="skip-type">
+          <div class="court-box">
             <div class="court-top"><span class="court-speaker">${C.cats[lead].name}</span><span class="ruling-sign">${ruling.stamp}</span></div>
             <p id="court-line" class="court-line">${ruling.reply}</p>
             <button class="court-next-btn" data-court-action="appeal-finish">К решению</button>
@@ -1400,16 +1487,7 @@
       world.setCourtLocked(true);
       world.setPlayerEmotion('neutral', 0);
       world.clearCourtBubbles();
-      world.setCourtTalking(1, 2.0);
-      world.addCourtBubble('plombir', C.council.openTopBubble, { sticky: true, speaker: 'Пломбир' });
-      courtCueTimers.push(window.setTimeout(() => {
-        if (councilStep !== 'q1' || !isInCouncilLocation()) return;
-        world.addCourtBubble(C.council.openSideComment.actor, C.council.openSideComment.text, {
-          sticky: true,
-          speaker: C.council.openSideComment.speaker
-        });
-        world.setCourtTalking(0, 1.4);
-      }, 800));
+      lines.push(judge(1, C.council.openTopBubble), C.council.openSideComment);
 
       html = `
         <div class="court-box court-choices-only">
@@ -1430,30 +1508,13 @@
         6.0
       );
       const spIdx = councilReply1.speakerIdx;
-      world.setCourtTalking(spIdx, 2.0);
-      world.addCourtBubble(actorKeyByIdx(spIdx), councilReply1.topBubble, {
-        sticky: true,
-        speaker: C.cats[spIdx]?.name || 'Пломбир'
-      });
-      if (councilReply1.sideComment) {
-        const sc = councilReply1.sideComment;
-        const scIdx = sc.actor === 'ryzhik' ? 0 : sc.actor === 'dymok' ? 2 : 1;
-        courtCueTimers.push(window.setTimeout(() => {
-          if (councilStep !== 'r1' || !isInCouncilLocation()) return;
-          world.addCourtBubble(sc.actor, sc.text, { sticky: true, speaker: sc.speaker });
-          world.setCourtTalking(scIdx, 1.4);
-        }, 850));
-      }
-      if (councilReply1.juryLine) {
-        courtCueTimers.push(window.setTimeout(() => {
-          if (councilStep !== 'r1' || !isInCouncilLocation()) return;
-          world.triggerJuryCheer(councilReply1.juryLine, false);
-        }, 3500));
-      }
+      lines.push(judge(spIdx, councilReply1.topBubble));
+      if (councilReply1.sideComment) lines.push(councilReply1.sideComment);
+      if (councilReply1.juryLine) lines.push({actor:'jury', text:councilReply1.juryLine});
 
       typeTarget = { text: councilReply1.reply, idx: spIdx };
       html = `
-        <div class="court-box ${councilReply1.banner ? 'court-objection' : ''}" data-court-action="skip-type">
+        <div class="court-box ${councilReply1.banner ? 'court-objection' : ''}">
           <div class="court-top">
             <span class="court-speaker">${councilReply1.speaker}</span>
             <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
@@ -1467,23 +1528,16 @@
         </div>
       `;
     } else if (councilStep === 'whisper') {
-      // ШЁПОТ КОТОВ СВЕРХУ (спокойный ритм по 2с, Аня смущённо краснеет за столиком!)
+      // Коты шепчутся по очереди, присяжные тоже ждут нажатия.
       world.clearCourtBubbles();
       world.setCourtWhispering(true);
       world.setCourtTalking(null);
       world.setPlayerEmotion('blush', 25);
 
-      const wl = C.council.whisperLines || [];
-      wl.forEach((line, idx) => {
-        courtCueTimers.push(window.setTimeout(() => {
-          if (councilStep !== 'whisper' || !isInCouncilLocation()) return;
-          world.addCourtBubble(line.actor, councilReply1.whispers[idx], { sticky: true, whisper: true, speaker: line.speaker });
-        }, idx * 750));
+      C.council.whisperLines.forEach((line, idx) => {
+        lines.push({...line, text:councilReply1.whispers[idx], whisper:true});
       });
-      courtCueTimers.push(window.setTimeout(() => {
-        if (councilStep !== 'whisper' || !isInCouncilLocation()) return;
-        world.triggerJuryCheer(C.council.whisperJury, false);
-      }, 4100));
+      lines.push({actor:'jury', text:C.council.whisperJury});
 
       html = `
         <div class="court-box whisper-mode">
@@ -1500,16 +1554,7 @@
       world.setCourtWhispering(false);
       world.clearCourtBubbles();
       world.setPlayerEmotion('pout', 3.2);
-      world.setCourtTalking(1, 1.8);
-      world.addCourtBubble('plombir', C.council.beat2TopBubble, { sticky: true, speaker: 'Пломбир' });
-      courtCueTimers.push(window.setTimeout(() => {
-        if (councilStep !== 'q2' || !isInCouncilLocation()) return;
-        world.addCourtBubble(C.council.beat2SideComment.actor, C.council.beat2SideComment.text, {
-          sticky: true,
-          speaker: C.council.beat2SideComment.speaker
-        });
-        world.setCourtTalking(2, 1.4);
-      }, 800));
+      lines.push(judge(1, C.council.beat2TopBubble), C.council.beat2SideComment);
 
       html = `
         <div class="court-box court-choices-only">
@@ -1526,39 +1571,19 @@
       world.setCourtWhispering(false);
       world.clearCourtBubbles();
       const rolled = councilReply2.id === 'snacks';
-      const rollTime = rolled ? 340 : 0;
       world.setPlayerEmotion(councilReply2.id === 'supreme' ? 'pout' : 'happy', 5.0);
       const spIdx = councilReply2.speakerIdx;
-      const judgeSpeaks = () => {
-        world.setCourtTalking(spIdx, 2.0);
-        world.addCourtBubble(actorKeyByIdx(spIdx), councilReply2.topBubble, {
-          tone: councilReply2.id === 'supreme' ? 'grumble' : 'talk',
-          sticky: true,
-          speaker: C.cats[spIdx]?.name || 'Рыжик'
-        });
-      };
       if (rolled) {
         AudioFX.playDice();
-        courtCueTimers.push(window.setTimeout(judgeSpeaks, rollTime));
-      } else {
-        judgeSpeaks();
+        cueIcon = '<img class="rolled-die" src="assets/' + replyArt.snacks + '" alt="На кубике выпало 20">';
       }
-      if (councilReply2.sideComment) {
-        const sc = councilReply2.sideComment;
-        const scIdx = sc.actor === 'ryzhik' ? 0 : sc.actor === 'dymok' ? 2 : 1;
-        courtCueTimers.push(window.setTimeout(() => {
-          if (councilStep !== 'r2' || !isInCouncilLocation()) return;
-          world.addCourtBubble(sc.actor, sc.text, { sticky: true, speaker: sc.speaker });
-          world.setCourtTalking(scIdx, 1.4);
-        }, 850 + rollTime));
-      }
-
-      typeTarget = { text: councilReply2.reply, idx: spIdx, delay: 1250 + rollTime };
+      lines.push(judge(spIdx, councilReply2.topBubble, councilReply2.id === 'supreme' ? 'grumble' : 'talk'));
+      if (councilReply2.sideComment) lines.push(councilReply2.sideComment);
+      typeTarget = { text: councilReply2.reply, idx: spIdx };
       html = `
-        <div class="court-box" data-court-action="skip-type">
+        <div class="court-box">
           <div class="court-top">
             <span class="court-speaker">${councilReply2.speaker}</span>
-            ${rolled ? `<img class="rolled-die" src="assets/${replyArt.snacks}" alt="На кубике выпало 20">` : ''}
             <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
           </div>
           <p id="court-line" class="court-line">${councilReply2.reply}</p>
@@ -1626,15 +1651,19 @@
     }
 
     els.courtDock.classList.toggle('is-decree', councilStep === 'decree');
-    els.courtDock.innerHTML = html;
     els.courtDock.dataset.step = councilStep;
-    const name = els.courtDock.querySelector('.court-speaker');
-    if (name && typeTarget) name.dataset.actor = actorKeyByIdx(typeTarget.idx);
-    els.courtDock.scrollTop = 0;
+    readCourtLines(lines, typeTarget, () => {
+      els.courtDock.innerHTML = html;
+      els.courtDock.scrollTop = 0;
+      if (typeTarget) {
+        els.courtDock.querySelector('.court-speaker').dataset.actor = actorKeyByIdx(typeTarget.idx);
+        world.setCourtTalking(typeTarget.idx);
+        AudioFX.playCatVoice(typeTarget.idx, 'aside');
+        startTypewriter(typeTarget.text, typeTarget.idx);
+      }
+    }, cueIcon);
 
-    if (typeTarget) {
-      startTypewriter(typeTarget.text, typeTarget.idx, typeTarget.delay ?? (councilStep === 'ruling' ? 1100 : 1250));
-    } else if (councilJustStamped) {
+    if (councilJustStamped && councilStep === 'decree') {
       councilJustStamped = false;
       courtCueTimers.push(window.setTimeout(() => {
         const paper = document.getElementById('decree-paper');
@@ -2038,6 +2067,7 @@
     onInteractStation: (stationId) => {
       handleInteractStation(stationId);
     },
+    isReadingCourt: () => Boolean(courtTapAction()),
     onCourtPetJudge: (catIdx, clientX, clientY) => {
       handleCourtPetJudge(catIdx, clientX, clientY);
     },
@@ -2399,11 +2429,6 @@
       return;
     }
 
-    if (act === 'skip-type') {
-      finishTypewriterNow();
-      return;
-    }
-
     if (act === 'court-b1') {
       const ch = C.council.beat1Choices.find((c) => c.id === actionEl.dataset.choice);
       if (!ch) return;
@@ -2424,7 +2449,7 @@
       const keyboard = actionEl.matches(':focus-visible');
       if (act === 'court-next-question') world.triggerGavelSlam(false);
       openCourtDialog(act === 'court-to-whisper' ? 'whisper' : 'q2');
-      if (keyboard) els.courtDock.querySelector('.court-next-btn,.court-choice-btn')?.focus({preventScroll:true});
+      if (keyboard) focusCourtAction();
       return;
     }
 
@@ -2455,25 +2480,21 @@
     }
 
     if (act === 'court-to-decree') {
-      finishTypewriterNow();
-      actionEl.disabled = true;
-      actionEl.textContent = 'Ставим печать…';
-      // Финальный ДВОЙНОЙ удар молотком по трибуне + ликование присяжных + разблокировка ходьбы!
       clearCourtCues();
       world.clearCourtBubbles();
       world.setCourtWhispering(false);
+      // Двойной удар молотком и решение председателя. Присяжные ликуют при открытии грамоты.
       world.triggerGavelSlam(true);
-      world.triggerJuryCheer('Ура!');
       world.addCourtBubble('plombir', 'Решено!', { sticky: true, speaker: 'Пломбир' });
       world.setCourtTalking(1, 1.8);
       world.triggerProtestJump();
-      councilJustStamped = true;
-      appealCase = null;
-
-      courtCueTimers.push(window.setTimeout(() => {
+      showCourtPrompt(() => {
         world.clearCourtBubbles();
+        world.triggerJuryCheer('Ура!');
+        councilJustStamped = true;
+        appealCase = null;
         openCourtDialog('decree');
-      }, 1050));
+      }, 'К решению');
       return;
     }
 
@@ -2848,9 +2869,9 @@
     document.getElementById('btn-box-play').hidden = !isInBoxLocation() || !els.gameHud.hidden;
     document.getElementById('guide').textContent = !els.gameHud.hidden
       ? 'Веди пальцем по полоске внизу. Лови подарки, пропускай пустые миски.'
-      : !els.courtDock.hidden ? (isInCouncilLocation() ? 'Читай реплики над котами и выбирай ответ внизу.' : 'Лови подарки, пропускай миски. После игры нажимай на картинки подарков, чтобы их рассмотреть.')
-      : getStoryState().stage === 5 ? 'Коснись окна, чтобы нарисовать сердечко. Потряси ёлку, чтобы сменить цвет гирлянды. У дивана можно сохранить открытку.'
-      : 'Нажми на пол или зажми стрелку, чтобы идти. На карте можно выбрать место. Рядом с предметом нажми зеленую кнопку.';
+      : !els.courtDock.hidden ? (isInCouncilLocation() ? 'Коснись экрана для следующей реплики. Выбери ответ внизу. Аню можно погладить.' : 'Лови подарки, пропускай миски. После игры нажимай на картинки подарков, чтобы их рассмотреть.')
+      : getStoryState().stage === 5 ? 'Погладь Аню, коснись окна или потряси ёлку. У дивана можно сохранить открытку.'
+      : 'Коснись пола или зажми стрелку, чтобы идти. На карте можно выбрать место. Аню можно погладить пальцем.';
     syncModalShellState();
     document.getElementById('settings-close').focus({ preventScroll: true });
   });
