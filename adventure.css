@@ -61,6 +61,7 @@ html, body,.app-shell { overflow:clip; }
 .app-shell:is(.in-council,.in-box) .dpad-group {gap:4px;}
 
 /* Speech is positioned in screen pixels by the stage camera. */
+.world-canvas {transition-property:none;}
 #voices {position:absolute;inset:0;z-index:3;pointer-events:none;}
 .voice {
   --name-bg:#654481;
@@ -68,8 +69,11 @@ html, body,.app-shell { overflow:clip; }
   border:7px solid transparent; border-image:var(--paper) 6 fill / 9px;
   font:600 clamp(13px,3.75vw,16px)/1.27 var(--font-body);
   text-align:center; text-wrap:balance; filter:drop-shadow(0 3px 1px #3818223d);
-  transition:left .27s ease-out,width .27s ease-out;
-  animation:talk-in .2s var(--ease-out);
+  animation:talk-in .2s var(--ease-out); transition-property:none;
+}
+/* Когда отвечает второй кот, обе реплики сразу занимают свои половины экрана. */
+@media (prefers-reduced-motion:no-preference) {
+  .voice:only-child {transition:left .27s ease-out,width .27s ease-out;}
 }
 @keyframes talk-in { from { opacity:0;transform:translateY(5px); } }
 [data-actor=plombir] {--name-bg:#8d304e;}
@@ -121,6 +125,8 @@ html, body,.app-shell { overflow:clip; }
   background:none;box-shadow:none;border-radius:0;color:#fff8e4;font:600 clamp(17px,4.6vw,20px)/1.1 var(--pixel);
 }
 #court-dock .court-next-btn {border-image-source:var(--wood);}
+#court-dock .court-paths {display:grid;grid-template-columns:1fr 1.2fr;gap:7px;}
+#court-dock .court-paths [data-court-action=court-to-whisper] {border-image-source:var(--sky);color:#23445a;}
 .verdict-options button svg,.parcel button svg {width:20px;height:20px;}
 #court-dock button:active {transform:translateY(2px);}
 #court-dock .objection-banner {font:600 15px var(--pixel);color:#9e213a; background:none;margin:0 0 4px;padding:0;}
@@ -316,6 +322,7 @@ html, body,.app-shell { overflow:clip; }
   #court-dock .court-choice-btn {min-height:52px;}
 }
 @media(max-height:500px) and (orientation:landscape) {
+  .app-shell:has(.court-dialog-open) .court-header:not([hidden]) {left:auto;right:54px;}
   .app-shell .court-dialog-open .court-dock {max-height:calc(100% - 74px);}
   .app-shell .court-dialog-open #voices {top:14px;}
   .app-shell .court-dialog-open .jury-reply {margin-top:-14px;}

@@ -161,6 +161,7 @@
   let juryTapIdx = 0;
   let curtainTimers = [];
   let curtainFinishCb = null;
+  let typeDelay = null;
   let typeTimer = null;
   let typeFullText = '';
 
@@ -205,6 +206,8 @@
   }
 
   function stopTypewriter() {
+    clearTimeout(typeDelay);
+    typeDelay = null;
     if (typeTimer) {
       clearInterval(typeTimer);
       typeTimer = null;
@@ -282,30 +285,27 @@
     };
   }
 
-  function startTypewriter(text, speakerIdx = 0) {
+  function startTypewriter(text, speakerIdx, delay) {
     stopTypewriter();
     typeFullText = text || '';
     const el = document.getElementById('court-line');
     if (!el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.textContent = typeFullText;
-      el.classList.remove('typing');
-      return;
-    }
     el.textContent = '';
-    el.classList.add('typing');
-    let i = 0;
-    typeTimer = window.setInterval(() => {
-      i += 1;
-      el.textContent = typeFullText.slice(0, i);
-      if (i > 16 && typeFullText[i - 2] === ' ' && councilStep !== 'whisper') {
-        AudioFX.playTypeTick(speakerIdx);
+    // Сначала говорит сосед по скамье. Последняя фраза судьи появляется после него.
+    typeDelay = window.setTimeout(() => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        finishTypewriterNow();
+        return;
       }
-      if (i >= typeFullText.length) {
-        stopTypewriter();
-        el.classList.remove('typing');
-      }
-    }, 36);
+      el.classList.add('typing');
+      let i = 0;
+      typeTimer = window.setInterval(() => {
+        i += 1;
+        el.textContent = typeFullText.slice(0, i);
+        if (i > 16 && typeFullText[i - 2] === ' ') AudioFX.playTypeTick(speakerIdx);
+        if (i >= typeFullText.length) finishTypewriterNow();
+      }, 36);
+    }, delay);
   }
 
   function saveState() {
@@ -1089,8 +1089,8 @@
     els.courtDock.classList.remove('is-decree');
     els.courtDock.innerHTML = `
       <div class="parcel how-catch">
-        <h3>Коты рассыпали подарки!</h3>
-        <p>Набери 67 очков, чтобы собрать коробку.</p>
+        <h3>${C.story.boxQuestTitle}</h3>
+        <p>${C.story.boxQuestSub}</p>
         <div class="guide-items">
           <div><div class="samples"><img src="assets/game/item-pocky.png" alt="Pocky"><img src="assets/game/item-plushcat.png" alt="Котик"><img src="assets/game/item-sushi.png" alt="Мармелад"></div>
             <strong>${ICONS.check} Лови</strong></div>
@@ -1288,7 +1288,7 @@
   }
 
   function handleCourtPetJury() {
-    const quips = C.world.juryQuips || ['Мур-мур... точно милашка!'];
+    const quips = C.world.juryQuips || ['Мы за Аню!'];
     const line = quips[juryTapIdx % quips.length];
     juryTapIdx += 1;
     world.addCourtBubble('jury', line, { duration: 4.8, speaker: 'Присяжные' });
@@ -1329,9 +1329,9 @@
       world.clearCourtBubbles();
       world.setPlayerEmotion(result ? 'happy' : 'surprised', 3);
       world.setCourtTalking(lead, 1.4);
-      world.addCourtBubble(actorKeyByIdx(lead), item?.line || 'Что обжалуем, Аня?', {sticky:true,speaker:C.cats[lead].name});
+      world.addCourtBubble(actorKeyByIdx(lead), item?.line || 'Слушаю, Аня.', {sticky:true,speaker:C.cats[lead].name});
       courtCueTimers.push(window.setTimeout(() => {
-        world.addCourtBubble(actorKeyByIdx(other),item?.aside || 'Только давайте без улик…',{sticky:true,speaker:C.cats[other].name});
+        world.addCourtBubble(actorKeyByIdx(other),item?.aside || 'А я ничего не ел!',{sticky:true,speaker:C.cats[other].name});
         world.setCourtTalking(other,1.3);
       }, 720));
       if (result) {
@@ -1340,13 +1340,13 @@
           <div class="court-box" data-court-action="skip-type">
             <div class="court-top"><span class="court-speaker">${C.cats[lead].name}</span><span class="ruling-sign">${ruling.stamp}</span></div>
             <p id="court-line" class="court-line">${ruling.reply}</p>
-            <button class="court-next-btn" data-court-action="appeal-finish">Получить решение</button>
+            <button class="court-next-btn" data-court-action="appeal-finish">К решению</button>
           </div>`;
       } else {
         html = `
           <div class="court-box court-choices-only">
             <div class="court-top">
-              <span class="court-speaker">${item ? 'Твоё требование' : 'Апелляция № 67'}</span>
+              <span class="court-speaker">${item ? 'Твой ответ' : 'Апелляция'}</span>
               <button class="stamp-btn" data-court-action="appeal-back">← ${item ? 'Назад' : 'К решению'}</button>
             </div>
             <div class="court-choices">${replyButtons(item ? item.answers : C.council.appeals, item ? 'appeal-answer' : 'appeal-case')}</div>
@@ -1417,7 +1417,8 @@
           </div>
           ${councilReply1.banner ? `<div class="objection-banner">${councilReply1.banner}</div>` : ''}
           <p id="court-line" class="court-line">${councilReply1.reply}</p>
-          <div class="court-next-row">
+          <div class="court-next-row court-paths">
+            <button type="button" class="court-next-btn" data-court-action="court-next-question">Дальше</button>
             <button type="button" class="court-next-btn" data-court-action="court-to-whisper">${C.council.nextCta}</button>
           </div>
         </div>
@@ -1441,16 +1442,14 @@
         world.triggerJuryCheer(C.council.whisperJury, false);
       }, 4100));
 
-      typeTarget = { text: C.council.whisperNarrator, idx: 1 };
       html = `
-        <div class="court-box whisper-mode" data-court-action="skip-type">
+        <div class="court-box whisper-mode">
           <div class="court-top">
             <span class="court-speaker">${C.council.whisperSpeaker}</span>
             <button type="button" class="stamp-btn ${stampFound ? 'found' : ''}" data-court-action="stamp-67">${C.council.stampLabel}</button>
           </div>
-          <p id="court-line" class="court-line">${C.council.whisperNarrator}</p>
           <div class="court-next-row">
-            <button type="button" class="court-next-btn" data-court-action="court-to-q2">${councilReply1.retort}</button>
+            <button type="button" class="court-next-btn" data-court-action="court-to-q2">Вмешаться</button>
           </div>
         </div>
       `;
@@ -1576,11 +1575,11 @@
     els.courtDock.innerHTML = html;
     els.courtDock.dataset.step = councilStep;
     const name = els.courtDock.querySelector('.court-speaker');
-    if (name && typeTarget && councilStep !== 'whisper') name.dataset.actor = actorKeyByIdx(typeTarget.idx);
+    if (name && typeTarget) name.dataset.actor = actorKeyByIdx(typeTarget.idx);
     els.courtDock.scrollTop = 0;
 
     if (typeTarget) {
-      startTypewriter(typeTarget.text, typeTarget.idx);
+      startTypewriter(typeTarget.text, typeTarget.idx, councilStep === 'ruling' ? 1100 : 1250);
     } else if (councilJustStamped) {
       councilJustStamped = false;
       courtCueTimers.push(window.setTimeout(() => {
@@ -2349,7 +2348,7 @@
       const ch = C.council.beat1Choices.find((c) => c.id === actionEl.dataset.choice);
       if (!ch) return;
       councilReply1 = ch;
-      sayAnswer(ch.label, ch.banner ? 'surprised' : ch.id === 'pass' ? 'blush' : 'pout', () => {
+      sayAnswer(ch.say, ch.banner ? 'surprised' : ch.id === 'pass' ? 'blush' : 'pout', () => {
         if (ch.banner) {
           AudioFX.playObjection();
           world.triggerProtestJump();
@@ -2361,8 +2360,11 @@
       return;
     }
 
-    if (act === 'court-to-whisper') {
-      sayAnswer(C.council.nextCta, 'surprised', () => openCourtDialog('whisper'));
+    if (act === 'court-to-whisper' || act === 'court-next-question') {
+      const keyboard = actionEl.matches(':focus-visible');
+      if (act === 'court-next-question') world.triggerGavelSlam(false);
+      openCourtDialog(act === 'court-to-whisper' ? 'whisper' : 'q2');
+      if (keyboard) els.courtDock.querySelector('.court-next-btn,.court-choice-btn')?.focus({preventScroll:true});
       return;
     }
 
@@ -2379,7 +2381,7 @@
       if (!ch) return;
       councilReply2 = ch;
       const rect = actionEl.getBoundingClientRect();
-      sayAnswer(ch.label, ch.id === 'supreme' ? 'pout' : 'happy', () => {
+      sayAnswer(ch.say, ch.id === 'supreme' ? 'pout' : 'happy', () => {
         state.councilChoice = ch.id;
         state.appealId = null;
         saveState();
@@ -2401,8 +2403,8 @@
       world.clearCourtBubbles();
       world.setCourtWhispering(false);
       world.triggerGavelSlam(true);
-      world.triggerJuryCheer('УРА! Единогласно!');
-      world.addCourtBubble('plombir', 'Постановление вынесено!', { sticky: true, speaker: 'Пломбир' });
+      world.triggerJuryCheer('Ура!');
+      world.addCourtBubble('plombir', 'Решено!', { sticky: true, speaker: 'Пломбир' });
       world.setCourtTalking(1, 1.8);
       world.triggerProtestJump();
       councilJustStamped = true;
@@ -2422,7 +2424,7 @@
     } else if (act === 'appeal-case') {
       appealCase = C.council.appeals.find(item => item.id === actionEl.dataset.choice);
       if (!appealCase) return;
-      sayAnswer(appealCase.label, 'pout', () => {
+      sayAnswer(appealCase.say, 'pout', () => {
         world.triggerGavelSlam(false);
         openCourtDialog('hearing');
       });
@@ -2434,7 +2436,7 @@
     } else if (act === 'appeal-answer') {
       const answer = appealCase?.answers.find(item => item.id === actionEl.dataset.choice);
       if (!answer) return;
-      sayAnswer(answer.label, answer.id === 'judge' ? 'blush' : 'happy', () => {
+      sayAnswer(answer.say, answer.id === 'judge' ? 'blush' : 'happy', () => {
         state.appealId = answer.id;
         saveState();
         openCourtDialog('ruling');
