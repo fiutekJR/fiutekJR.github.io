@@ -292,7 +292,7 @@ html, body,.app-shell { overflow:clip; }
 #game-overlay .prize {width:94px; max-height:14svh; object-fit:contain; image-rendering:pixelated;}
 #game-overlay .btn-primary {background-color:transparent;box-shadow:none;}
 #settings .preferences {border:12px solid transparent;border-image:var(--paper) 6 fill / 14px;border-radius:0;background:none;padding:0 15px 12px;}
-#settings .sheet-head {background:none;position:static;border-bottom-color:#d7b487;}
+#settings .sheet-head {background:none;position:static;border-bottom-color:#d7b487;margin-inline:0;padding-inline:0;}
 #settings :is(h2,h3) {font-family:var(--pixel);color:#633827;}
 #settings #settings-done {border-radius:0;background:none;border:8px solid transparent;border-image:var(--spruce) 6 fill / 11px;box-shadow:none; font:600 18px var(--pixel);padding:0 0 3px;}
 #settings .sound-options button {border-color:#dfc5a1;}
@@ -841,3 +841,59 @@ html, body,.app-shell { overflow:clip; }
 
 /* При смене цели надпись обновляется в один кадр с цветом кнопки. */
 .controls-dock .action-btn {transition-property:transform;}
+
+/* Короткий ответ Ани занимает место вариантов, пока судьи слушают. */
+#court-dock .anya-answer {
+  width:100%; min-height:86px; display:grid; grid-template-columns:48px minmax(0,1fr) 12px;
+  align-items:center; gap:10px; text-align:left; cursor:pointer;
+}
+#court-dock .anya-answer:focus-visible {outline:2px dashed #7b4154;outline-offset:-10px;}
+.anya-portrait {
+  position:relative;display:block;width:48px;height:53px;overflow:hidden;
+  border-bottom:2px solid #bf7a63;background:linear-gradient(transparent,#f9d3b3);
+}
+.anya-portrait img {position:absolute;width:53px;height:auto;left:50%;top:1px;transform:translateX(-50%);image-rendering:pixelated;}
+.anya-words {display:grid;gap:3px;font:600 15px/1.26 var(--font-body);}
+.anya-words b {font:600 18px/1 var(--pixel);color:#943956;}
+.anya-words span {min-height:2.52em;}
+.anya-answer > img {width:12px;}
+/* Ссылка на трек. Пластинка рисуется прямо на странице, без внешнего плеера. */
+#vibe-song {
+  order:2;display:grid;align-items:center;grid-template-columns:42px minmax(0,1fr) auto;
+  gap:10px;min-height:66px;color:#543329;text-decoration:none;text-align:left;
+  border-bottom:1px dashed #d1ac7d;
+}
+.vibe-record {width:100%;height:auto;}
+.vibe-copy {display:grid;gap:3px;font:500 13px/1.2 var(--font-body);}
+.vibe-copy > span {text-wrap:balance;}
+.vibe-copy b {font:600 17px/1 var(--pixel);color:#225b48;}
+.vibe-link {
+  display:flex;align-items:center;gap:5px;border:6px solid transparent;
+  border-image:var(--spruce) 6 fill / 9px;color:#fff4d9;font:600 14px/1 var(--pixel);
+  padding:4px 3px 6px;
+}
+.vibe-link svg {width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2.2;}
+#vibe-song:focus-visible {outline:2px dashed #215947;outline-offset:1px;}
+#vibe-song:active .vibe-link {transform:translateY(2px);}
+@media (max-width:380px) {
+  #vibe-song {grid-template-columns:30px minmax(0,1fr) auto;gap:5px;}
+  .vibe-copy {font-size:11.5px;}
+  .vibe-link {font-size:13px;gap:3px;padding-inline:1px;}
+  .vibe-link svg {width:10px;}
+  .vibe-copy > span {letter-spacing:-.15px;}
+}
+@media (max-height:680px) {
+  #settings .preferences {padding:0 10px 6px;}
+  #settings .sheet-head {padding-block:0;}
+  #settings .sound-options button,#settings .sound-row button {min-height:44px;}
+  #settings .sound-row label {min-height:44px;}
+  #settings .preferences h3 {margin:10px 0 4px;font-size:17px;}
+  #settings .preferences p {font-size:13px;line-height:1.35;margin-bottom:12px;}
+  #vibe-song {min-height:56px;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .vibe-record {animation:record-turn 14s linear infinite;}
+  .vibe-link {transition:filter .25s ease, transform .2s ease;}
+  #vibe-song:is(:hover,:focus-visible) .vibe-link {filter:brightness(1.12);}
+  @keyframes record-turn {to {transform:rotate(360deg);}}
+}

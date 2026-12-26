@@ -173,6 +173,7 @@
   }
 
   function clearCourtCues() {
+    AudioFX.stopAnya();
     courtCueTimers.forEach((id) => clearTimeout(id));
     courtCueTimers = [];
   }
@@ -217,6 +218,45 @@
       el.textContent = typeFullText;
       el.classList.remove('typing');
     }
+  }
+
+  // Сначала Аня произносит выбранную реплику, затем отвечают судьи.
+  // Дополнительного нажатия не требуется. Реплику можно пропустить.
+  function sayAnswer(text, face, next) {
+    clearCourtCues();
+    stopTypewriter();
+    world.clearCourtBubbles();
+    world.setCourtTalking(null);
+    world.setCourtWhispering(false);
+    const timed = AudioFX.playAnya(text);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'court-box anya-answer';
+    button.setAttribute('aria-label', 'Аня. ' + text + ' Пропустить реплику');
+    button.innerHTML = '<span class="anya-portrait"><img alt=""></span>' +
+      '<span class="anya-words"><b>Аня</b><span></span></span><img src="assets/ui/arrow.svg" alt="">';
+    button.querySelector('.anya-portrait img').src = 'assets/game/mini-anya-' + face + '.png';
+    const line = button.querySelector('.anya-words span');
+    const keyboard = els.courtDock.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+    els.courtDock.replaceChildren(button);
+    els.courtDock.scrollTop = 0;
+    if (keyboard) button.focus({preventScroll:true});
+    const reveal = () => { line.textContent = text.slice(0, timed.visible()); };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      line.textContent = text;
+    } else {
+      reveal();
+      typeTimer = window.setInterval(reveal, 20);
+    }
+    const finish = () => {
+      if (!button.isConnected || !isInCouncilLocation()) return;
+      clearCourtCues();
+      stopTypewriter();
+      next();
+      if (keyboard) els.courtDock.querySelector('.court-next-btn,.court-choice-btn')?.focus({preventScroll:true});
+    };
+    button.onclick = finish;
+    courtCueTimers.push(window.setTimeout(finish, timed.duration + 170));
   }
 
   function startTypewriter(text, speakerIdx = 0) {
@@ -1812,7 +1852,7 @@
       AudioFX.playLocked();
       const hint = C.story.lockHints[stationId] || 'Сначала пройди предыдущий шаг!';
       world.setPlayerEmotion('surprised', 2.4);
-      world.sayBubble(hint, 4.2);
+      world.sayBubble(hint, 4.2, 'hint');
       showToast(hint, 2800);
       return;
     }
@@ -2283,24 +2323,28 @@
       const ch = C.council.beat1Choices.find((c) => c.id === actionEl.dataset.choice);
       if (!ch) return;
       councilReply1 = ch;
-      if (ch.banner) {
-        AudioFX.playObjection();
-        world.triggerProtestJump();
-        world.triggerGavelSlam(false);
-        try { if (navigator.vibrate) navigator.vibrate([20, 40, 25]); } catch {}
-      }
-      openCourtDialog('r1');
+      sayAnswer(ch.label, ch.banner ? 'surprised' : ch.id === 'pass' ? 'blush' : 'pout', () => {
+        if (ch.banner) {
+          AudioFX.playObjection();
+          world.triggerProtestJump();
+          world.triggerGavelSlam(false);
+          try { if (navigator.vibrate) navigator.vibrate([20, 40, 25]); } catch {}
+        }
+        openCourtDialog('r1');
+      });
       return;
     }
 
     if (act === 'court-to-whisper') {
-      openCourtDialog('whisper');
+      sayAnswer(C.council.nextCta, 'surprised', () => openCourtDialog('whisper'));
       return;
     }
 
     if (act === 'court-to-q2') {
-      world.triggerGavelSlam(false);
-      openCourtDialog('q2');
+      sayAnswer(councilReply1.retort, 'surprised', () => {
+        world.triggerGavelSlam(false);
+        openCourtDialog('q2');
+      });
       return;
     }
 
@@ -2311,12 +2355,14 @@
       state.councilChoice = ch.id;
       state.appealId = null;
       saveState();
-      if (ch.spark67) {
-        const rect = actionEl.getBoundingClientRect();
-        AudioFX.playBulb(6);
-        spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
-      }
-      openCourtDialog('r2');
+      const rect = actionEl.getBoundingClientRect();
+      sayAnswer(ch.label, ch.id === 'supreme' ? 'pout' : 'happy', () => {
+        if (ch.spark67) {
+          AudioFX.playBulb(6);
+          spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
+        }
+        openCourtDialog('r2');
+      });
       return;
     }
 
@@ -2350,8 +2396,10 @@
     } else if (act === 'appeal-case') {
       appealCase = C.council.appeals.find(item => item.id === actionEl.dataset.choice);
       if (!appealCase) return;
-      world.triggerGavelSlam(false);
-      openCourtDialog('hearing');
+      sayAnswer(appealCase.label, 'pout', () => {
+        world.triggerGavelSlam(false);
+        openCourtDialog('hearing');
+      });
     } else if (act === 'appeal-back') {
       const step = appealCase ? 'appeal' : 'decree';
       appealCase = null;
@@ -2362,7 +2410,7 @@
       if (!answer) return;
       state.appealId = answer.id;
       saveState();
-      openCourtDialog('ruling');
+      sayAnswer(answer.label, answer.id === 'judge' ? 'blush' : 'happy', () => openCourtDialog('ruling'));
     } else if (act === 'appeal-finish') {
       councilJustStamped = true;
       world.triggerGavelSlam(true);

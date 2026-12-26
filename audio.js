@@ -425,6 +425,7 @@ window.FestiveAudio = (() => {
   }
 
   function silenceEffects() {
+    stopAnya();
     duckForVoice(0);
     fadeOut(effectsGain);
     effectsGain = null;
@@ -536,7 +537,7 @@ window.FestiveAudio = (() => {
   async function loadRoomSounds() {
     try {
       const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const response = await fetch('assets/room/sounds.wav?v=1');
+      const response = await fetch('assets/room/sounds.wav?v=2');
       if (!response.ok) return;
       const bytes = await response.arrayBuffer();
       const decoder = new OfflineContext(1, 1, 16000);
@@ -573,7 +574,95 @@ window.FestiveAudio = (() => {
   ];
   const turns = [0, 0, 0];
 
+  // Четыре коротких электронных звука в конце общего файла. Это тембр Ани.
+  const chirps = [[9270,63],[9370,71],[9470,54],[9570,67]];
+  let anyaVoice = null;
+
+  function stopAnya() {
+    if (!anyaVoice) return;
+    const { bus, sources, end } = anyaVoice;
+    anyaVoice = null;
+    if (ctx.currentTime < end) {
+      // Снимаем и звуки следующих букв, даже если нажатие было очень быстрым.
+      for (const source of sources) source.stop(ctx.currentTime + .016);
+      duckForVoice(0);
+    }
+    fadeOut(bus, .015);
+  }
+
+  function playAnya(text, kind = 'reply') {
+    stopAnya();
+    const line = text.toLowerCase();
+    const question = line.includes('?');
+    const shy = line.endsWith('…');
+    const stepMs = kind === 'reply' ? 23 : 21;
+    const times = [];
+    const beats = [];
+    let ms = 0;
+    for (let i=0; i<line.length; i++) {
+      const ch = line[i];
+      times.push(ms);
+      // Соседние гласные не должны превращаться в сплошной писк.
+      if (/[аеёиоуыэюяaeiou0-9]/.test(ch) && (!beats.length || ms - beats.at(-1).time >= 74)) {
+        const vowel = /[аaя]/.test(ch) ? 0 : /[оуюou]/.test(ch) ? 1 : /[иыi]/.test(ch) ? 2 : 3;
+        beats.push({ time: beats.length ? ms : 0, vowel });
+      }
+      ms += /[.!?…]/.test(ch) ? 83 : /[,;:]/.test(ch) ? 60 : stepMs;
+    }
+    const last = beats.length - 1;
+    const duration = Math.max(ms, (beats[last]?.time || 0) + 85);
+    const start = performance.now();
+    const typing = {
+      duration,
+      visible() {
+        const elapsed = performance.now() - start;
+        if (elapsed >= duration) return text.length;
+        const next = times.findIndex(t => t > elapsed);
+        return next < 0 ? text.length : next;
+      }
+    };
+    if (!beats.length || !canPlaySfx()) return typing;
+
+    const bus = channel(kind === 'room' ? .94 : 1, effectsGain);
+    const sources = [];
+    const now = ctx.currentTime + .006;
+    anyaVoice = { bus, sources, end: now + duration / 1000 };
+    duckForVoice(duration / 1000);
+    for (const [i, beat] of beats.entries()) {
+      const final = i === last;
+      const at = now + beat.time / 1000;
+      const rise = final && question ? 1.27 : final && shy ? .85 : final ? .95 : 1;
+      const rate = rise * (1 + Math.sin(i*2.35 + line.length)*.057);
+      const level = (final && shy ? .059 : i % 2 ? .085 : .1);
+      const [offset,length] = chirps[beat.vowel];
+      if (roomSounds && roomSounds.duration >= (offset+length)/1000) {
+        const voice = ctx.createBufferSource();
+        voice.buffer = roomSounds;
+        voice.playbackRate.value = rate;
+        voice.connect(channel(level,bus));
+        voice.start(at, offset/1000, length/1000);
+        sources.push(voice);
+      } else {
+        // До загрузки файла реплика остаётся отзывчивой на медленном соединении.
+        const osc = ctx.createOscillator(), env = channel(0,bus);
+        const hz = [410,355,486,390][beat.vowel] * rate;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz, at);
+        osc.frequency.exponentialRampToValueAtTime(hz*.9, at+.05);
+        env.gain.setValueAtTime(0,at);
+        env.gain.linearRampToValueAtTime(level*.54,at+.005);
+        env.gain.linearRampToValueAtTime(0,at+.058);
+        osc.connect(env);
+        osc.start(at);
+        osc.stop(at+.062);
+        sources.push(osc);
+      }
+    }
+    return typing;
+  }
+
   function stopVoices() {
+    stopAnya();
     duckForVoice(0);
     fadeOut(catGain);
     fadeOut(juryGain);
@@ -583,6 +672,7 @@ window.FestiveAudio = (() => {
 
   function playCatVoice(index, tone = 'talk') {
     if (!calls[index] || !canPlaySfx()) return;
+    stopAnya();
     if (!roomSounds) return playPurr(index);
     // Новая реплика плавно сменяет предыдущую даже при быстрых нажатиях.
     fadeOut(catGain);
@@ -608,6 +698,7 @@ window.FestiveAudio = (() => {
   }
 
   function playJury() {
+    stopAnya();
     if (!canPlaySfx()) return;
     if (!roomSounds) return playPurr(1);
     fadeOut(juryGain);
@@ -940,6 +1031,8 @@ window.FestiveAudio = (() => {
     playShutter,
     playBulb,
     playPurr,
+    playAnya,
+    stopAnya,
     playCatVoice,
     getCatVoiceLevel,
     playJury,

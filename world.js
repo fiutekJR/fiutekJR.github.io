@@ -454,13 +454,16 @@ window.RoomWorld = (() => {
       });
     }
 
-    function sayBubble(text, duration = 2.8) {
+    function sayBubble(text, duration = 2.8, kind = 'room') {
+      w.player.typing = kind === 'hint' ? null : AudioFX.playAnya(text, kind);
       w.player.bubbleText = text;
       w.player.bubbleTimer = duration;
       w.player.bubbleOriginX = w.player.x;
     }
 
     function clearBubble() {
+      if (w.player.bubbleTimer > 0) AudioFX.stopAnya();
+      w.player.typing = null;
       w.player.bubbleTimer = 0;
       w.player.bubbleText = '';
     }
@@ -765,6 +768,7 @@ window.RoomWorld = (() => {
 
     function setPaused(flag) {
       w.paused = Boolean(flag);
+      if (w.paused) AudioFX.stopAnya();
       if (flag) { w.hugUntil = 0; w.goToSofa = false; }
       if (w.paused) {
         w.holdLeft = false;
@@ -2741,8 +2745,13 @@ window.RoomWorld = (() => {
         ctx.fillStyle = '#3b2329';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        // Размечаем сразу всю фразу, чтобы при печати строки не прыгали.
+        let visible = p.typing && !reduceMotion.matches ? p.typing.visible() : p.bubbleText.length;
+        ctx.textAlign = 'left';
         lines.forEach((l, idx) => {
-          ctx.fillText(l, bx + bw / 2, by + 12 + idx * 14);
+          const left = bx + (bw - ctx.measureText(l).width) / 2;
+          if (visible > 0) ctx.fillText(l.slice(0,visible), left, by + 12 + idx * 14);
+          visible -= l.length + 1;
         });
         ctx.restore();
       }
