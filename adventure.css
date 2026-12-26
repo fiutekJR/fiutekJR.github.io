@@ -212,7 +212,12 @@ html, body,.app-shell { overflow:clip; }
     background:radial-gradient(ellipse at 79% 50%, #573225, #251316 34%);
   }
 }
-#court-dock .court-paths {display:grid;grid-template-columns:1fr 1.2fr;gap:7px;}
+#court-dock .court-paths {display:flex;flex-wrap:wrap;gap:7px;}
+#court-dock .court-paths .court-next-btn {width:auto;flex:1 1 auto;}
+@media (orientation:landscape) and (max-height:500px) {
+  #court-dock .court-next-row .court-next-btn {min-height:44px;font-size:16px;}
+  #court-dock .court-paths {gap:4px;}
+}
 #court-dock .court-paths [data-court-action=court-to-whisper] {border-image-source:var(--sky);color:#23445a;}
 .verdict-options button svg,.parcel button svg {width:20px;height:20px;}
 #court-dock button:active {transform:translateY(2px);}

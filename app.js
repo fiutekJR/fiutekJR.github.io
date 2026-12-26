@@ -1326,7 +1326,7 @@
   }
 
   const replyArt = {
-    pass: 'game/mini-anya-blush.png', lawyer: 'game/item-redbull.png', objection: 'ui/lens.svg',
+    pass: 'game/mini-anya-blush.png', lawyer: 'court/judge-ryzhik.png', objection: 'ui/lens.svg',
     snacks: 'ui/d20.svg', supreme: 'court/judge-dymok.png', code67: 'ui/heart.svg',
     count:'court/judge-ryzhik.png', witness:'ui/letter.svg', claim:'court/court-gavel.png',
     paws:'ui/lens.svg', vote:'court/judge-plombir-happy.png', read:'ui/blue-heart.svg',
@@ -1464,7 +1464,7 @@
       world.setCourtLocked(false);
       world.clearCourtBubbles();
       world.setPlayerEmotion(result ? 'happy' : 'surprised', 3);
-      lines.push(judge(lead, item?.line || 'Слушаю, Аня.'), judge(other, item?.aside || 'А я ничего не ел!'));
+      lines.push(judge(lead, item?.line || C.council.appealLine), judge(other, item?.aside || C.council.appealAside));
       if (result) {
         typeTarget = {text:ruling.reply, idx:lead};
         html = `
@@ -1488,7 +1488,11 @@
       world.setCourtLocked(true);
       world.setPlayerEmotion('neutral', 0);
       world.clearCourtBubbles();
-      lines.push(judge(1, C.council.openTopBubble), C.council.openSideComment);
+      const aside = C.council.openSideComment;
+      lines.push(judge(1, C.council.openTopBubble), {
+        actor: aside.actor,
+        text: state.pattedCats.includes(aside.actor) ? aside.petted : aside.text
+      });
 
       html = `
         <div class="court-box court-choices-only">
@@ -1555,7 +1559,10 @@
       world.setCourtWhispering(false);
       world.clearCourtBubbles();
       world.setPlayerEmotion('pout', 3.2);
-      lines.push(judge(1, C.council.beat2TopBubble), C.council.beat2SideComment);
+      const aside = C.council.beat2SideComment;
+      lines.push(judge(1, C.council.beat2TopBubble), {
+        ...aside, text: councilReply1?.protocol || aside.text
+      });
 
       html = `
         <div class="court-box court-choices-only">
