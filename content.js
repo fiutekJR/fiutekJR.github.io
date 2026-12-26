@@ -46,7 +46,7 @@ window.SITE_CONTENT = {
     anyaPats: [
       { text: 'Аня улыбается', sprite: 'anyaContented' },
       { text: 'Аня смущается', sprite: 'anyaShy' },
-      { text: 'Ане нравится', sprite: 'anyaHappy' }
+      { text: 'Ане нравится', sprite: 'anyaHappy', hop: true }
     ],
     anyaStroke: { text: 'Аня довольно жмурится', sprite: 'anyaContented' },
     welcomeTitle: 'Дело № 67',

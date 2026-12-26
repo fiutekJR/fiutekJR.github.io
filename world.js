@@ -55,6 +55,8 @@ window.RoomWorld = (() => {
     anyaBlush: 'assets/game/mini-anya-blush.png',
     anyaSurprised: 'assets/game/mini-anya-surprised.png',
     anyaHappy: 'assets/game/mini-anya-happy.png',
+    anyaHop: 'assets/game/mini-anya-hop.png',
+    anyaPatBody: 'assets/game/mini-anya-pat-body.png',
     anyaPout: 'assets/game/mini-anya-pout.png',
     anyaCatch: 'assets/game/mini-anya-catch.png',
     anyaWalk0: 'assets/game/mini-anya-walk-0.png',
@@ -1071,6 +1073,7 @@ window.RoomWorld = (() => {
     let patUntil = 0;
     let patIndex = 0;
     let patSprite = null;
+    let patMotion = null;
     let lastPatSound = -1;
     let lastPatHeart = -1;
     let patLayout = '';
@@ -1079,9 +1082,18 @@ window.RoomWorld = (() => {
       patPointer = null;
       patUntil = 0;
       patSprite = null;
+      patMotion = null;
       canvas.parentElement.style.removeProperty('--pat-face');
       patLabel.hidden = true;
       patZone.querySelectorAll('.pat-heart').forEach(node => node.remove());
+    }
+
+    function floatPatHeart(small = false) {
+      const heart = document.createElement('i');
+      heart.className = small ? 'pat-heart small' : 'pat-heart';
+      heart.setAttribute('aria-hidden', 'true');
+      heart.addEventListener('animationend', () => heart.remove(), {once:true});
+      patZone.append(heart);
     }
 
     function showPat(reaction) {
@@ -1093,11 +1105,7 @@ window.RoomWorld = (() => {
       patLabel.hidden = false;
       if (patLabel.textContent !== reaction.text) patLabel.textContent = reaction.text;
       if (w.elapsed - lastPatHeart > .24 && !reduceMotion.matches) {
-        const heart = document.createElement('i');
-        heart.className = 'pat-heart';
-        heart.setAttribute('aria-hidden', 'true');
-        heart.addEventListener('animationend', () => heart.remove(), {once:true});
-        patZone.append(heart);
+        floatPatHeart();
         lastPatHeart = w.elapsed;
       }
     }
@@ -1106,7 +1114,13 @@ window.RoomWorld = (() => {
       if (patZone.hidden || w.paused || w.mode !== 'explore') return;
       callbacks.onUserMoved?.();
       clearBubble();
-      showPat(C.world.anyaPats[patIndex++ % C.world.anyaPats.length]);
+      const reaction = C.world.anyaPats[patIndex++ % C.world.anyaPats.length];
+      if (canAnimatePat() && !(patMotion?.hop && w.elapsed - patMotion.start < hopDuration)) {
+        const from = patPose();
+        patMotion = { start: w.elapsed, hop: reaction.hop, dir: patIndex % 2 ? 1 : -1, aim: 0, from };
+        if (reaction.hop) floatPatHeart(true);
+      }
+      showPat(reaction);
       if (w.elapsed - lastPatSound > .35) {
         AudioFX.playHeadPat();
         lastPatSound = w.elapsed;
@@ -1131,6 +1145,7 @@ window.RoomWorld = (() => {
         patPointer.distance += Math.hypot(e.clientX-patPointer.x, e.clientY-patPointer.y);
         patPointer.x = e.clientX;
         patPointer.y = e.clientY;
+        patPointer.aim = Math.max(-1, Math.min(1, (e.clientX - rect.left) * 2 / rect.width - 1));
         if (patPointer.distance >= 24) {
           patPointer.distance = 0;
           showPat(C.world.anyaStroke);
@@ -1149,14 +1164,74 @@ window.RoomWorld = (() => {
     }
     bindPatButton(patButton);
 
-    function syncPatZone(groundY, height) {
+    // Маленький прыжок от радости не меняет физику игры, маршрут и реплики суда.
+    const restingPose = { rise: 0, dip: 0, lean: 0, nod: 0, tilt: 0 };
+    const hopDuration = .7;
+    function canAnimatePat() {
       const p = w.player;
+      return !reduceMotion.matches && Math.abs(p.vx) <= 14 && !p.jumpY && !p.jumpVy && !p.catchTimer;
+    }
+
+    function patPose() {
+      if (!patMotion) return restingPose;
+      if (!canAnimatePat() || w.elapsed >= patUntil) {
+        patMotion = null;
+        return restingPose;
+      }
+      const t = w.elapsed - patMotion.start;
+      const { dir, aim, from } = patMotion;
+      if (patMotion.hop && t < hopDuration) {
+        // Короткое приседание, полёт по параболе и мягкое приземление.
+        if (t < .12) {
+          const u = t / .12;
+          return { ...restingPose, dip: .047 * Math.sin(Math.PI * u), nod: from.nod * (1-u), tilt: from.tilt * (1-u) };
+        }
+        if (t < .50) {
+          const u = (t - .12) / .38;
+          const arc = 4 * u * (1 - u);
+          return { ...restingPose, rise: Math.round(14 * arc), lean: .045 * dir * arc };
+        }
+        return { ...restingPose, dip: .038 * Math.sin(Math.PI * (t - .50) / .20) };
+      }
+
+      // Аня прячет подбородок в воротник. При движении пальца она тянется за ним.
+      const age = t - (patMotion.hop ? hopDuration : 0);
+      const ease = Math.min(1, age / .25, (patUntil - w.elapsed) / .52);
+      const weight = ease * ease * (3 - 2 * ease);
+      const sway = Math.cos((age - .25) * 4.1);
+      // При повторном тапе начинаем с текущего наклона головы.
+      const carry = t < .25 ? 1 - weight : 0;
+      return {
+        ...restingPose,
+        nod: from.nod * carry + weight * (8.5 + 1.5 * sway),
+        tilt: from.tilt * carry + weight * (.105 * dir * sway * (1 - Math.abs(aim)) + .145 * aim)
+      };
+    }
+
+    // Контур отделяет волосы и подбородок от свитера в исходных координатах 115 × 260.
+    const patHead = new Path2D(
+      'M0 0H115V115H102L95 102L90 97L86 101L87 114L84 119L80 121L81 112L75 105V97' +
+      'L77 91L72 85H65L62 86H52L49 85H43L38 91L40 98V105L34 112L35 117L38 120' +
+      'L32 119L27 114L28 101L25 97L20 102L13 115H0Z'
+    );
+    function drawPatPose(sprite, height, pose) {
+      ctx.translate(0, -height);
+      ctx.scale(height / 260, height / 260);
+      ctx.drawImage(sprites.anyaPatBody, -57.5, 78);
+      ctx.translate(0, 85 + pose.nod);
+      ctx.rotate(pose.tilt);
+      ctx.translate(-57.5, -85);
+      ctx.clip(patHead);
+      ctx.drawImage(sprite, 0, 0, 115, 260);
+    }
+
+    function updatePat(groundY, height) {
       const active = !w.paused && w.mode === 'explore' &&
         !(w.hugUntil > w.elapsed) && !(w.location === 'court' && w.court.walkInTargetX !== null);
       if (patZone.hidden === active) patZone.hidden = !active;
       if (!active) {
         if (patUntil || patPointer) clearPat();
-        return;
+        return restingPose;
       }
       if (patPointer && w.elapsed - patPointer.since >= .6) {
         if (patSprite !== C.world.anyaStroke.sprite || patLabel.textContent !== C.world.anyaStroke.text) {
@@ -1165,19 +1240,38 @@ window.RoomWorld = (() => {
         patUntil = w.elapsed + 1.6;
       }
       if (patUntil && w.elapsed >= patUntil) clearPat();
+      const pose = patPose();
+      syncPatZone(groundY, height, pose.rise);
+      return pose;
+    }
+
+    function syncPatZone(groundY, height, rise) {
+      const p = w.player;
       const x = Math.round((p.x - Math.round(w.camX)) * w.pxWidth / w.viewW);
       const y = Math.round((groundY + p.jumpY - height) * w.pxHeight / w.viewH);
-      const key = [x, y, height, w.location, w.nearestStation?.id, w.pxWidth, w.pxHeight, w.viewH, w.viewW, w.canvasLeft, w.canvasTop].join('/');
+      const key = [x, y, height, rise, Math.round(p.x), w.location, w.nearestStation?.id, w.pxWidth, w.pxHeight, w.viewH, w.viewW, w.canvasLeft, w.canvasTop].join('/');
       if (key === patLayout) return;
       patLayout = key;
       patZone.style.transform = 'translate(' + (w.canvasLeft + x) + 'px,' + (w.canvasTop + y) + 'px)';
       patButton.style.width = Math.max(42, Math.round(height * .49 * w.pxWidth / w.viewW)) + 'px';
       patZone.style.setProperty('--pat-height', Math.round(height * w.pxHeight / w.viewH) + 'px');
       patZone.style.setProperty('--pat-y', y + 'px');
-      // В начале игры и у дивана над головой Ани сидят коты. Приподнимем подпись над ними.
-      const lift = w.location === 'home' && w.nearestStation?.kittens ? 56 * w.pxHeight / w.viewH : 0;
-      patZone.style.setProperty('--pat-lift', Math.round(lift) + 'px');
-      patLabel.style.left = Math.max(118 - x, Math.min(0, w.pxWidth - 118 - x)) + 'px';
+      patZone.style.setProperty('--pat-rise', Math.round(rise * w.pxHeight / w.viewH) + 'px');
+      // Держим подпись у макушки. Возле котов оставляем место для их мордочек сбоку.
+      const cats = w.location === 'home' && w.nearestStation?.kittens ? w.nearestStation : null;
+      let left = 8 - x;
+      let right = w.pxWidth - x - 8;
+      if (cats) {
+        const edge = cats.id === 'finale' ? 43 : 55;
+        const room = Math.max(16, (Math.abs(p.x - cats.x) - edge) * w.pxWidth / w.viewW);
+        const minWidth = w.pxWidth <= 360 ? 125 : 141;
+        if (p.x > cats.x) left = Math.max(left, Math.min(-room, right - minWidth));
+        else right = Math.min(right, Math.max(room, left + minWidth));
+      }
+      patZone.classList.toggle('near-kittens', !!cats);
+      patZone.classList.toggle('hearts-left', cats ? p.x < cats.x : x > w.pxWidth - 75);
+      patZone.style.setProperty('--pat-left', Math.round(left) + 'px');
+      patZone.style.setProperty('--pat-right', Math.round(right) + 'px');
     }
 
     function onPointerDown(e) {
@@ -1590,6 +1684,7 @@ window.RoomWorld = (() => {
 
       const p = w.player;
       if (p.catchTimer > 0) p.catchTimer = Math.max(0, p.catchTimer - dt);
+      if (patMotion) patMotion.aim += ((patPointer?.aim ?? 0) - patMotion.aim) * (1 - Math.exp(-13 * dt));
       if (p.emotionTimer > 0) {
         p.emotionTimer = Math.max(0, p.emotionTimer - dt);
         if (p.emotionTimer <= 0) p.emotion = 'neutral';
@@ -2706,7 +2801,7 @@ window.RoomWorld = (() => {
       const groundY = (w.location === 'court' && (w.court.dialogOpen || w.court.locked || nearCourtDesk)) ? 422 : GROUND_Y;
 
       const targetH = w.location === 'court' ? 114 : 104;
-      syncPatZone(groundY, targetH);
+      const pose = updatePat(groundY, targetH);
       const patted = patSprite && sprites[patSprite]?.naturalWidth;
 
       let sprite = sprites.anyaIdle;
@@ -2716,7 +2811,7 @@ window.RoomWorld = (() => {
       if (w.hugUntil > w.elapsed && w.location === 'home' && sprites.anyaLetter?.naturalWidth) {
         sprite = sprites.anyaLetter;
       } else if (patted && !isMoving && !inCatchPose) {
-        sprite = sprites[patSprite];
+        sprite = pose.rise && sprites.anyaHop?.naturalWidth ? sprites.anyaHop : sprites[patSprite];
       } else if (facingJudgesAtDesk && sprites.anyaBack?.complete && sprites.anyaBack.naturalWidth > 0) {
         sprite = sprites.anyaBack;
         isFrontIdle = false;
@@ -2747,7 +2842,7 @@ window.RoomWorld = (() => {
       // Живой вертикальный ритм шагов (passing frames 1 & 3 мягко приподнимаются на 3px!)
       const walkBob = (isMoving && p.jumpY >= -1) ? (p.walkFrame % 2 === 1 ? -3.2 : 0) : 0;
 
-      const jumpRatio = Math.max(0.48, 1 + p.jumpY / 110);
+      const jumpRatio = Math.max(0.48, 1 + p.jumpY / 110 - pose.rise / 64);
       ctx.fillStyle = 'rgba(92, 40, 52, 0.22)';
       ctx.beginPath();
       ctx.ellipse(p.x, groundY - 2, 22 * jumpRatio * p.scaleX, 5.5 * jumpRatio, 0, 0, Math.PI * 2);
@@ -2766,19 +2861,21 @@ window.RoomWorld = (() => {
         ctx.fill();
       }
 
-      const idleBreath = (isFrontIdle || facingJudgesAtDesk) ? Math.sin(w.elapsed * 2.8) * 0.015 : 0;
+      const idleBreath = !patted && (isFrontIdle || facingJudgesAtDesk) ? Math.sin(w.elapsed * 2.8) * 0.015 : 0;
 
       ctx.save();
-      ctx.translate(Math.round(p.x), Math.round(groundY + p.jumpY + walkBob));
-      ctx.rotate(p.tilt);
-      ctx.scale((flipX ? -1 : 1) * p.scaleX, p.scaleY + idleBreath);
+      ctx.translate(Math.round(p.x), Math.round(groundY + p.jumpY + walkBob - pose.rise));
+      ctx.rotate(p.tilt + pose.lean);
+      ctx.scale((flipX ? -1 : 1) * (p.scaleX + pose.dip * .45), p.scaleY + idleBreath - pose.dip);
 
       if (sprite && sprite.complete && sprite.naturalWidth > 0) {
         const targetW = targetH * (sprite.naturalWidth / sprite.naturalHeight);
         ctx.imageSmoothingEnabled = false;
-        // Frame 3 retains a white matte between the legs. Clip the gap in
-        // source pixels before scaling or mirroring the walking pose.
-        if (sprite === sprites.anyaWalk3) {
+        if (pose.nod && patted && sprites.anyaPatBody?.naturalWidth) {
+          drawPatPose(sprite, targetH, pose);
+        } else if (sprite === sprites.anyaWalk3) {
+          // Frame 3 retains a white matte between the legs. Clip the gap in
+          // source pixels before scaling or mirroring the walking pose.
           ctx.translate(-targetW / 2, -targetH);
           ctx.scale(targetW / sprite.naturalWidth, targetH / sprite.naturalHeight);
           ctx.beginPath();

@@ -62,18 +62,24 @@ html, body,.app-shell { overflow:clip; }
 
 /* Реакция над головой Ани. Область кнопки совпадает с фигуркой на холсте. */
 #anya-zone {position:absolute;top:0;left:0;z-index:4;width:0;height:0;pointer-events:none;}
-#pat-anya {height:calc(var(--pat-height) + 6px);appearance:none;position:absolute;top:-3px;left:0;transform:translateX(-50%);
+#pat-anya {height:calc(var(--pat-height) + var(--pat-rise) + 6px);appearance:none;position:absolute;top:calc(-3px - var(--pat-rise));left:0;transform:translateX(-50%);
   pointer-events:auto;touch-action:none;cursor:pointer;background:transparent;
   margin:0;padding:0;border:0;box-shadow:none;outline-offset:2px;transition:none;
   -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;}
 #pat-anya:focus-visible {outline:2px dashed #e2f6ff;}
-#anya-reaction {position:absolute;bottom:calc(9px + var(--pat-lift));display:flex;align-items:center;gap:7px;
-  transform:translateX(-50%);white-space:nowrap;filter:drop-shadow(0 2px 1px #38201838);
+#anya-reaction {position:absolute;bottom:calc(11px + var(--pat-rise));left:0;display:flex;align-items:center;gap:6px;
+  width:max-content;max-width:calc(var(--pat-right) - var(--pat-left));text-align:center;text-wrap:balance;
+  transform:translateX(clamp(var(--pat-left),-50%,calc(var(--pat-right) - 100%)));
+  filter:drop-shadow(0 2px 1px #38201838);
   border:7px solid transparent;border-image:var(--paper) 6 fill / 9px;
   padding:1px 5px 2px;font:700 14px/1.2 var(--font-body);color:#542d30;}
-#anya-reaction::before,.pat-heart {content:"";width:19px;height:16px;
+#anya-zone.near-kittens #anya-reaction {max-width:min(156px,calc(var(--pat-right) - var(--pat-left)));gap:4px;padding-inline:2px;font-size:13px;}
+#anya-reaction::before,.pat-heart {content:"";flex:none;width:19px;height:16px;
   image-rendering:pixelated;background:url('assets/ui/blue-heart.svg') center/contain no-repeat;}
-.pat-heart {position:absolute;left:16px;top:20px;animation:pat-float .92s ease-out both;}
+#anya-zone.near-kittens #anya-reaction::before {width:16px;height:14px;}
+.pat-heart {--side:calc(var(--pat-height) * .17);position:absolute;left:var(--side);top:calc(var(--pat-height) * .15);animation:pat-float .92s ease-out both;}
+.hearts-left .pat-heart {right:var(--side);left:auto;scale:-1 1;}
+.pat-heart.small {width:13px;height:11px;--side:calc(var(--pat-height) * .17 + 12px);margin-top:13px;animation-delay:.14s;}
 @keyframes pat-float {
   0% {transform:translate(0,12px) scale(.5);opacity:0;}
   25% {transform:translate(10px,4px) scale(1.1);opacity:1;}
@@ -82,10 +88,14 @@ html, body,.app-shell { overflow:clip; }
 }
 @media (prefers-reduced-motion:no-preference) {
   #anya-reaction {animation:pat-in .2s ease-out;}
-  @keyframes pat-in {from {transform:translate(-50%,5px);opacity:0;}}
+  @keyframes pat-in {from {translate:0 4px;opacity:0;}}
+}
+@media (max-width:360px) {
+  #anya-zone.near-kittens #anya-reaction {font-size:12px;padding-inline:1px;gap:3px;}
+  #anya-zone.near-kittens #anya-reaction::before {width:14px;height:12px;}
 }
 @media (max-height:500px) {
-  #anya-reaction {bottom:calc(6px + var(--pat-lift));gap:5px;font-size:12px;padding:0 3px;}
+  #anya-reaction,#anya-zone.near-kittens #anya-reaction {bottom:calc(8px + var(--pat-rise));gap:5px;font-size:12px;padding:0 3px;}
   #anya-reaction::before {width:15px;height:13px;}
 }
 
