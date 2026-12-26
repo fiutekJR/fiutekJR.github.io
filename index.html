@@ -17,7 +17,7 @@
   <link rel="preload" href="assets/room/sounds.wav?v=1" as="fetch" crossorigin>
   <link rel="preload" href="fonts/PixelifySans.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="styles.css?v=67.15">
-  <link rel="stylesheet" href="adventure.css?v=67.24">
+  <link rel="stylesheet" href="adventure.css?v=67.25">
 </head>
 <body>
   <canvas id="snow-canvas" aria-hidden="true"></canvas>
@@ -142,7 +142,7 @@
             <input id="effects-volume" type="range" min="0" max="100" value="60" aria-label="Громкость звуков игры">
             <button type="button" id="btn-effects" aria-label="Звуки игры" aria-pressed="true"></button>
           </div>
-          <button type="button" id="btn-track" class="hud-btn hud-track" aria-label="Переключить мелодию: Шкатулка или Вивальди Зима" title="Сменить мелодию (Шкатулка / Вивальди)">
+          <button type="button" id="btn-track" class="hud-btn hud-track" aria-label="Сменить мелодию для этой сцены" title="Выбрать Вивальди «Зима»">
             <span class="hud-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/><path d="M12 4a8 8 0 0 1 6.5 3.4"/></svg>
             </span>
@@ -200,9 +200,25 @@
       <button class="dialog-close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       <section class="print-view">
         <h2>На память</h2>
-        <img id="print-photo" alt="Открытка от Витали и Кошачьего совета" hidden>
+        <div class="postcard-stage">
+          <img id="print-photo" width="1200" height="1500" alt="Открытка от Витали и Кошачьего совета" hidden>
+        </div>
+        <div class="card-picker" role="group" aria-label="Выбери снимок">
+          <button type="button" data-card="finale" aria-pressed="true">Лапки</button>
+          <button type="button" data-card="council" aria-pressed="false">Совет</button>
+          <button type="button" data-card="gifts" aria-pressed="false">Подарки</button>
+        </div>
         <p id="photo-help" role="status"></p>
-        <a id="save-photo" download="Anya-67.png" hidden>Сохранить открытку</a>
+        <div class="print-controls">
+          <a id="save-photo" download="Anya-67.png" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Сохранить
+          </a>
+          <button type="button" id="share-photo" aria-label="Поделиться открыткой" title="Поделиться открыткой" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 10 16 6M9 14l7 4"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/></svg>
+          </button>
+          <button type="button" id="retry-photo" hidden>Ещё раз</button>
+        </div>
       </section>
       <section class="bonus-view">
         <img src="assets/wax-seal.png" alt="">
@@ -216,10 +232,10 @@
     </article>
   </dialog>
   <script src="content.js?v=67.15"></script>
-  <script src="audio.js?v=67.24"></script>
+  <script src="audio.js?v=67.25"></script>
   <script src="winter.js?v=67.15"></script>
-  <script src="world.js?v=67.24"></script>
-  <script src="keepsakes.js?v=67.23"></script>
-  <script src="app.js?v=67.24"></script>
+  <script src="world.js?v=67.25"></script>
+  <script src="keepsakes.js?v=67.25"></script>
+  <script src="app.js?v=67.25"></script>
 </body>
 </html>

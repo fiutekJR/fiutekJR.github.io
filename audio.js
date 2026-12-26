@@ -1,8 +1,8 @@
 /**
- * Двухтрековая новогодняя музыкальная шкатулка и звуки мини-игры (Web Audio API).
+ * Музыка сцен, новогодняя шкатулка и звуки мини-игры (Web Audio API).
  * Трек 1: Уютная новогодняя шкатулка (Jingle Bells).
  * Трек 2: Вивальди «Зима» (Largo) — секретная пасхалка для подготовки к зачётам.
- * Музыка и базовые эффекты: полностью без внешних аудиофайлов, мгновенный отклик на телефоне.
+ * Шкатулка, Вивальди и базовые эффекты работают без внешних аудиофайлов.
  * Набор голосов и шагов загружается отдельно и не блокирует игру.
  */
 
@@ -23,7 +23,7 @@ window.FestiveAudio = (() => {
   let musicRequested = false;
   let background = document.hidden;
   let userMuted = false;
-  let track = 'festive'; // 'festive' | 'vivaldi'
+  let track = 'festive';
   let effects = true;
   let musicVolume = 75;
   let effectsVolume = 60;
@@ -36,8 +36,26 @@ window.FestiveAudio = (() => {
     if (Number.isInteger(pref.effectsVolume) && pref.effectsVolume > 0 && pref.effectsVolume <= 100) effectsVolume = pref.effectsVolume;
     if (pref.track === 'vivaldi') track = pref.track;
   } catch {}
+  // Музыка комнаты хранится между визитами. У суда, подарков и письма свои темы.
+  let homeTrack = track;
+  let scene = 'home';
+  let musicBus = null;
+  let playingTrack = null;
+  let loopSource = null;
+  let loopEpoch = 0;
+  let pausedAt = 0;
+  const scores = {
+    court:  { file: 'council', length: 40, gain: .178 },
+    box:    { file: 'parcels', length: 48 * 60 / 114, gain: .17 },
+    game:   { file: 'chase', length: 64 * 60 / 136, gain: .176 },
+    letter: { file: 'letter', length: 52.32, intro: 7.32, gain: .15 }
+  };
+  const buffers = new Map();
+  const loading = new Set();
+  const fadingLoops = new Set();
+
   function savePreferences() {
-    try { localStorage.setItem(prefsKey, JSON.stringify({ muted: userMuted, track, effects, musicVolume, effectsVolume })); } catch {}
+    try { localStorage.setItem(prefsKey, JSON.stringify({ muted: userMuted, track: homeTrack, effects, musicVolume, effectsVolume })); } catch {}
   }
   let step = 0;
 
@@ -116,17 +134,18 @@ window.FestiveAudio = (() => {
 
   // Retire the entire channel, including voices scheduled slightly ahead.
   // A new channel never reopens a note that was muted a moment ago.
-  function fadeOut(channel) {
+  function fadeOut(channel, seconds = .024) {
     if (!channel) return;
     if (ctx.state !== 'running') {
       channel.disconnect();
       return;
     }
     const now = ctx.currentTime;
+    const initial = channel.gain.value;
     channel.gain.cancelScheduledValues(now);
-    channel.gain.setValueAtTime(channel.gain.value, now);
-    channel.gain.linearRampToValueAtTime(0, now + 0.024);
-    window.setTimeout(() => channel.disconnect(), 100);
+    channel.gain.setValueAtTime(initial, now);
+    channel.gain.linearRampToValueAtTime(0, now + seconds);
+    window.setTimeout(() => channel.disconnect(), seconds * 1000 + 80);
   }
 
   function channel(level, destination = master) {
@@ -248,7 +267,7 @@ window.FestiveAudio = (() => {
   }
 
   function currentTrackDef() {
-    return track === 'vivaldi' ? TRACK_VIVALDI : TRACK_FESTIVE;
+    return playingTrack === 'vivaldi' ? TRACK_VIVALDI : TRACK_FESTIVE;
   }
 
   // The audio clock sets the rhythm. Timers only refill a small lookahead
@@ -266,22 +285,127 @@ window.FestiveAudio = (() => {
   }
 
   function isPlaying() {
-    return timer !== null && ctx?.state === 'running';
+    return !!musicGain && ctx?.state === 'running';
+  }
+
+  // Декодируем по мере прохождения. В памяти остаются максимум две фонограммы.
+  // Поздний ответ от предыдущей локации никогда не запускает её музыку.
+  async function prepareScene(id) {
+    const cue = scores[id];
+    if (!cue || buffers.has(id) || loading.has(id) || userMuted || !musicRequested || !ctx) return;
+    loading.add(id);
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => request.abort(), 12000);
+    try {
+      const response = await fetch('assets/music/' + cue.file + '.mp3?v=1', { signal: request.signal });
+      if (!response.ok) return;
+      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      // На обоих концах файла записано по 180 мс музыки за границей петли.
+      if (Math.abs(buffer.duration - cue.length - .36) > .12) return;
+      if (buffers.size >= 2) {
+        const oldest = [...buffers.keys()].find(key => key !== track);
+        buffers.delete(oldest);
+      }
+      buffers.set(id, buffer);
+    } catch {
+      // При обрыве связи остаётся встроенная мелодия. Следующий визит повторит загрузку.
+    } finally {
+      window.clearTimeout(timeout);
+      loading.delete(id);
+      if (id === track && musicRequested && !userMuted && !background && !document.hidden && ctx?.state === 'running') {
+        playSelectedTrack(true);
+        window.dispatchEvent(new Event('festive-audio-change'));
+      }
+    }
+  }
+
+  function retireTrack(seconds, remember) {
+    if (!musicGain) return;
+    if (loopSource) {
+      if (remember) {
+        const cue = scores[playingTrack];
+        const intro = cue.intro || 0;
+        const elapsed = Math.max(0, ctx.currentTime - loopEpoch);
+        pausedAt = elapsed < intro ? elapsed : intro + (elapsed - intro) % (cue.length - intro);
+      }
+      const source = loopSource;
+      fadingLoops.add(source);
+      source.onended = () => fadingLoops.delete(source);
+      source.stop(ctx.currentTime + (ctx.state === 'running' ? seconds : 0));
+      loopSource = null;
+    } else {
+      window.clearInterval(timer);
+      timer = null;
+      // Pick up from the start of the current beat, even if its first note
+      // was scheduled but not yet heard when the page became hidden.
+      const def = currentTrackDef();
+      if (nextAt - def.tempoMs / 1000 > ctx.currentTime) {
+        step = (step + def.notes.length - 1) % def.notes.length;
+      }
+      if (playingTrack === 'vivaldi') step -= step % 4;
+    }
+    fadeOut(musicGain, seconds);
+    musicGain = null;
+    playingTrack = null;
   }
 
   function pauseMusic() {
-    if (timer === null) return;
-    window.clearInterval(timer);
-    timer = null;
-    // Pick up from the start of the current beat, even if its first note
-    // was scheduled but not yet heard when the page became hidden.
-    const def = currentTrackDef();
-    if (nextAt - def.tempoMs / 1000 > ctx.currentTime) {
-      step = (step + def.notes.length - 1) % def.notes.length;
+    // Гасим и хвост предыдущей сцены, если нажали «выкл.» во время перехода.
+    for (const source of fadingLoops) {
+      source.stop(ctx.currentTime + (ctx.state === 'running' ? .024 : 0));
     }
-    if (track === 'vivaldi') step -= step % 4;
-    fadeOut(musicGain);
-    musicGain = null;
+    retireTrack(.024, true);
+    fadeOut(musicBus);
+    musicBus = null;
+  }
+
+  function playSelectedTrack(loadFinished = false) {
+    const cue = scores[track];
+    const buffer = buffers.get(track);
+    if (cue && !buffer && !loadFinished) {
+      prepareScene(track);
+      // При быстром входе в игру не вставляем обрывок шкатулки между двумя темами.
+      if (playingTrack) return;
+    }
+    const id = cue && !buffer ? homeTrack : track;
+    if (id === playingTrack) return;
+    const changing = !!playingTrack;
+    const fade = changing ? (id === 'letter' ? .72 : .38) : .035;
+    if (changing) {
+      retireTrack(fade, false);
+      step = pausedAt = 0;
+    }
+    if (!musicBus) musicBus = channel(musicVolume / 100, musicDuck);
+    musicGain = channel(0, musicBus);
+    const now = ctx.currentTime;
+    musicGain.gain.setValueAtTime(0, now);
+    musicGain.gain.linearRampToValueAtTime(1, now + fade);
+    playingTrack = id;
+    nextAt = now + .016;
+    if (buffer) {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      // Some mobile decoders include MP3 encoder delay at the front.
+      const head = .18 + Math.max(0, Math.min(.0345, buffer.duration - cue.length - .36));
+      source.loopStart = head + (cue.intro || 0);
+      source.loopEnd = head + cue.length;
+      source.connect(channel(cue.gain, musicGain));
+      loopEpoch = nextAt - pausedAt;
+      source.start(nextAt, head + pausedAt);
+      loopSource = source;
+    } else {
+      tick();
+      timer = window.setInterval(tick, 45);
+    }
+  }
+
+  function setScene(id) {
+    if (scene === id || (id !== 'home' && !Object.hasOwn(scores, id))) return;
+    scene = id;
+    track = id === 'home' ? homeTrack : id;
+    step = pausedAt = 0;
+    syncPlayback();
   }
 
   // Отдельная огибающая не затрагивает сохранённую громкость или ритм музыки.
@@ -314,12 +438,7 @@ window.FestiveAudio = (() => {
       pauseMusic();
       silenceEffects();
     } else if (musicRequested && !userMuted) {
-      if (timer === null) {
-        musicGain = channel(musicVolume / 100, musicDuck);
-        nextAt = ctx.currentTime + .016;
-        tick();
-        timer = window.setInterval(tick, 45);
-      }
+      playSelectedTrack();
     } else {
       pauseMusic();
     }
@@ -347,9 +466,9 @@ window.FestiveAudio = (() => {
   }
 
   function switchTrack() {
-    pauseMusic();
-    track = track === 'festive' ? 'vivaldi' : 'festive';
-    step = 0;
+    track = track === 'vivaldi' ? (scene === 'home' ? 'festive' : scene) : 'vivaldi';
+    if (scene === 'home') homeTrack = track;
+    step = pausedAt = 0;
     savePreferences();
     if (!userMuted) startMusic();
     return track;
@@ -372,7 +491,7 @@ window.FestiveAudio = (() => {
       else {
         musicVolume = level;
         if (!isPlaying()) startMusic();
-        else musicGain.gain.setTargetAtTime(level / 100, ctx.currentTime, .012);
+        else musicBus.gain.setTargetAtTime(level / 100, ctx.currentTime, .012);
       }
     } else if (kind === 'effects') {
       if (level && !effects) ensureContext();
@@ -806,6 +925,8 @@ window.FestiveAudio = (() => {
     stopMusic,
     toggleMusic,
     switchTrack,
+    setScene,
+    prepareScene,
     getTrack: () => track,
     isPlaying,
     isMuted: () => userMuted,

@@ -520,10 +520,6 @@ html, body,.app-shell { overflow:clip; }
 #souvenir .dialog-close {position:absolute;right:0;top:0;width:44px;height:44px;background:none;border:0;color:#573324;}
 #souvenir[data-mode=bonus] .print-view,#souvenir[data-mode=print] .bonus-view,#souvenir [hidden] {display:none;}
 #souvenir h2 {margin:0 0 12px;color:#245943;font:600 24px var(--pixel);}
-#print-photo {display:block;width:min(100%,calc(76dvh - 152px));height:auto;aspect-ratio:4/5;margin:auto;box-shadow:0 3px 10px #633a1e40;user-select:auto;-webkit-touch-callout:default;}
-#photo-help {margin:10px 0;font-size:13px;}
-#save-photo {display:grid;place-items:center;width:100%;min-height:47px;text-decoration:none;border:8px solid transparent;border-image:var(--spruce) 6 fill / 11px;color:#fff4d9;font:600 18px var(--pixel);padding-bottom:3px;}
-
 #souvenir .bonus-view img {width:54px;margin:2px 0 6px;}
 #souvenir .bonus-view h2,#souvenir .bonus-view strong {font:700 29px/1.1 var(--font-hand);color:#205949;}
 #souvenir .bonus-view p {text-align:left;font:400 15px/1.47 var(--font-body);margin:12px 3px;}
@@ -683,12 +679,72 @@ html, body,.app-shell { overflow:clip; }
   #station-modal.invitation {padding-top:clamp(14px,calc(32svh - 154px),115px);}
 }
 
-@media (max-height:500px) and (orientation:landscape) {
- #souvenir[data-mode=print] {width:min(95vw,620px);}
- #souvenir .print-view {display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;align-items:center;}
- #print-photo {grid-column:1;grid-row:1/4;width:min(100%,calc(76dvh - 42px));}
- #souvenir .print-view h2 {margin:10px 0 0;}
+/* Фотография для сохранения остаётся обычным изображением с долгим нажатием. */
+#souvenir[data-mode=print] {width:min(95vw,434px);max-width:100vw;overflow:auto;}
+#souvenir[data-mode=print] article {padding:3px 9px 9px;}
+#souvenir .print-view {display:flex;flex-direction:column;align-items:center;gap:9px;}
+#souvenir .print-view h2 {margin:0 32px;line-height:1.28;}
+.postcard-stage {
+  display:grid;place-items:center;position:relative;
+  width:min(100%,calc(76svh - 172px));aspect-ratio:4/5;
+  background: url('assets/wax-seal.png') center / 20% auto no-repeat,
+    linear-gradient(34deg,transparent 49.7%,#dbb986 50%,transparent 50.3%),
+    linear-gradient(-34deg,transparent 49.7%,#dbb986 50%,transparent 50.3%),
+    linear-gradient(180deg,#f7e9c5,#f5d6a5);
+  box-shadow:0 4px 11px #633a1e45;
 }
+#print-photo {display:block;width:100%;height:auto;margin:0;pointer-events:auto;
+  user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default;}
+.card-picker,.print-controls {width:100%;display:flex;gap:6px;align-items:center;}
+.card-picker button {
+  position:relative;display:grid;place-items:center;min-height:44px;flex:1;
+  color:#6b422d;background:#fcecc8;border:1px solid #d5ad78;border-radius:4px;
+  padding:4px 2px;font:600 clamp(14px,4.2vw,17px)/1 var(--pixel);
+}
+.card-picker button[aria-pressed=true] {
+  background:#d7ece3;color:#144f44;border:2px solid #26715a;box-shadow:0 2px #26715a;
+}
+.card-picker button[aria-pressed=true]::before {
+  content:"";position:absolute;top:-6px;background:#d7ece3;transform:rotate(45deg);
+  width:9px;height:9px;border-width:2px 0 0 2px;border-style:solid;border-color:#26715a;
+}
+#photo-help {margin:0;font:400 12px/1.3 var(--font-body);color:#745038;}
+.print-controls {justify-content:center;min-height:48px;}
+.print-controls :is(a,button) {
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:48px;text-decoration:none;border:8px solid transparent;
+  background:none;border-image:var(--spruce) 6 fill / 11px;
+  color:#fff4d9;font:600 18px/1.1 var(--pixel);padding:0 6px 3px;box-shadow:none;
+}
+#save-photo,#retry-photo {flex:1;}
+#share-photo {width:52px;border-image-source:var(--sky);color:#1b4557;}
+.print-controls svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+#souvenir .print-view :is(a,button):focus-visible {outline:2px dashed #69432e;outline-offset:2px;}
+#souvenir .print-view :is(a,button):active {transform:translateY(2px);}
+@media (prefers-reduced-motion:no-preference) {
+  #print-photo:not([hidden]) {animation:photo-ready .28s ease-out;}
+  @keyframes photo-ready {from {opacity:.7;transform:translateY(3px) rotate(-1deg);}}
+}
+@media (max-height:660px) {
+  #souvenir .print-view {gap:6px;}
+  #souvenir .print-view h2 {font-size:21px;}
+  #souvenir[data-mode=print] article {padding:0 5px 5px;}
+  .postcard-stage {width:min(100%,calc(76svh - 159px));}
+  #photo-help {font-size:11.5px;}
+}
+@media (orientation:landscape) and (max-height:550px) {
+  #souvenir[data-mode=print] {width:min(96vw,695px);}
+  #souvenir .print-view {
+    display:grid;grid-template-columns: minmax(0,1fr) minmax(230px,1fr);
+    justify-items:center;align-content:center;gap:10px 15px;
+  }
+  .postcard-stage {grid-area:1/1/5/2;width:min(100%,calc(76svh - 40px));}
+  #souvenir .print-view h2 {margin:6px 30px 0;align-self:end;}
+  .print-controls {align-self:start;}
+  .print-controls :is(a,button) {font-size:16px;}
+  #photo-help {font-size:12px;}
+}
+
 #souvenir .dialog-close:focus-visible {outline:2px dashed #39806a;outline-offset:-5px;border-radius:50%;}
 
 /* Почтовая отметка у подписи. На маленьком экране шапка остаётся с письмом. */

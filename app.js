@@ -1,6 +1,6 @@
 /**
  * Контроллер живой новогодней 2D-комнаты Кошачьего совета.
- * Связывает RoomWorld (ходьба + мини-игра на Canvas), FestiveAudio (Шкатулка + Вивальди),
+ * Связывает RoomWorld (ходьба + мини-игра на Canvas), FestiveAudio (музыка сцен и звуки),
  * кастомные модальные карточки (чтобы тосты и салют всегда были ПОВЕРХ них!),
  * точечное обновление описи, подтверждение сброса и приветственную волну гирлянды.
  */
@@ -370,6 +370,11 @@
     input.setAttribute('aria-valuetext', value + '%');
   }
 
+  const melodies = {
+    festive: C.ui.musicFestive, vivaldi: C.ui.musicVivaldi, court: 'Кошачий марш',
+    box: 'Вальс подарков', game: 'Лови на 67', letter: 'Сияние'
+  };
+
   function updateHud() {
     els.awardsCount.textContent = `${state.achievements.length}/${C.achievements.length}`;
     const playing = AudioFX.isPlaying();
@@ -378,9 +383,10 @@
     els.btnMusic.setAttribute('aria-pressed', String(playing));
     showVolume(els.musicVolume, AudioFX.getMusicVolume());
     showVolume(els.effectsVolume, AudioFX.getEffectsVolume());
-    els.trackLabel.textContent = track === 'vivaldi' ? C.ui.musicVivaldi : C.ui.musicFestive;
+    els.trackLabel.textContent = melodies[track];
     els.btnTrack.classList.toggle('is-vivaldi', track === 'vivaldi');
-    els.btnTrack.setAttribute('aria-label', 'Мелодия: ' + els.trackLabel.textContent + '. Сменить мелодию');
+    els.btnTrack.title = track === 'vivaldi' ? 'Вернуть музыку этой сцены' : 'Выбрать Вивальди «Зима»';
+    els.btnTrack.setAttribute('aria-label', 'Мелодия: ' + melodies[track] + '. ' + els.btnTrack.title);
   }
 
   /* ========================================================================
@@ -820,6 +826,7 @@
 
   function closeStationSheet(goToSofa = false) {
     const hug = currentSheet === 'letter' && state.letterOpen;
+    if (currentSheet === 'finale' || (currentSheet === 'letter' && !goToSofa)) AudioFX.setScene('home');
     AudioFX.stopVoices();
     stopTypewriter();
     currentSheet = null;
@@ -864,6 +871,7 @@
   }
 
   function showCouncilSceneNow() {
+    AudioFX.setScene('court');
     els.roomHeader.hidden = true;
     els.courtHeader.hidden = false;
     els.worldHint.hidden = true;
@@ -894,6 +902,7 @@
   }
 
   function enterCouncilLocation() {
+    AudioFX.prepareScene('court');
     if (!els.stationModal.hidden) closeStationSheet();
     clearCurtainTimers();
     clearCourtCues();
@@ -967,6 +976,7 @@
       }
 
       world.enterLocation('home');
+      AudioFX.setScene('home');
       syncStoryState();
       updateActionButton(world.getNearestStation());
 
@@ -1030,6 +1040,7 @@
   }
 
   function openBoxGiftHud(giftId) {
+    AudioFX.prepareScene('letter');
     const item = C.inventory.items.find((g) => g.id === giftId);
     if (!item) return;
     if (!state.checkedGifts.includes(giftId)) {
@@ -1076,6 +1087,7 @@
   }
 
   function showBoxSceneNow() {
+    AudioFX.setScene('box');
     els.roomHeader.hidden = true;
     els.courtHeader.hidden = true;
     els.boxHeader.hidden = false;
@@ -1090,6 +1102,7 @@
     world.enterLocation('box', { spawnX: revealed ? 270 : 404 });
 
     if (!revealed) {
+      AudioFX.prepareScene('game');
       openBoxIntroHud();
     } else {
       syncBoxHudMode(false);
@@ -1099,6 +1112,7 @@
   }
 
   function enterBoxLocation() {
+    AudioFX.prepareScene('box');
     if (!els.stationModal.hidden) closeStationSheet();
     clearCurtainTimers();
     clearCourtCues();
@@ -1154,6 +1168,7 @@
       if (els.appShell) els.appShell.classList.remove('in-box');
 
       world.enterLocation('home', { spawnX: walkToLetter ? 620 : 540 });
+      AudioFX.setScene(walkToLetter ? 'letter' : 'home');
       syncStoryState();
       updateActionButton(world.getNearestStation());
       if (walkToLetter) {
@@ -1746,6 +1761,9 @@
   }
 
   function openStationSheet(kind) {
+    // Одна тема сопровождает конверт, прогулку к дивану и саму открытку.
+    if (kind === 'letter' || kind === 'finale') AudioFX.setScene('letter');
+    if (kind === 'welcome') AudioFX.setScene('home');
     if (kind === 'letter') hideToast();
     world.setPaused(true);
     world.clearBubble();
@@ -1800,6 +1818,7 @@
     }
 
     if (stationId === 'tree') {
+      AudioFX.setScene('home');
       markVisited('tree');
       world.shakeTree();
       world.setPlayerEmotion('happy', 2.4);
@@ -1912,6 +1931,7 @@
       const inGame = mode !== 'explore';
       showMap(false);
       const inBox = isInBoxLocation();
+      AudioFX.setScene(inGame ? 'game' : inBox ? 'box' : 'home');
       els.roomHeader.hidden = inGame || inBox || isInCouncilLocation();
       els.boxHeader.hidden = inGame || !inBox;
       els.gameHud.hidden = !inGame;
@@ -1957,6 +1977,7 @@
       unlockAchievement('peach-fever', { sound: false });
     },
     onGameComplete: (res) => {
+      AudioFX.setScene('box');
       const hadBest = state.bestTimeSec > 0;
       const isNewRecord = hadBest && res.timeSec < state.bestTimeSec;
       state.gameCompleted = true;
@@ -2648,6 +2669,7 @@
       els.courtDock.hidden = els.courtHeader.hidden = els.boxHeader.hidden = true;
       els.roomHeader.hidden = els.waypoints.hidden = els.controlsExplore.hidden = false;
       world.enterLocation('home');
+      AudioFX.setScene('home');
     }
     closeAwardsDialog(false);
     world.resumeAt('cats');
@@ -2719,7 +2741,8 @@
     if (AudioFX.isMuted()) {
       showToast('Выбрано: ' + els.trackLabel.textContent + '. Музыка выключена.', 2800);
     } else if (AudioFX.isPlaying()) {
-      showToast(vivaldi ? C.ui.trackSwitchedVivaldi : C.ui.trackSwitchedFestive, 2400);
+      const note = nextTrack === 'festive' ? C.ui.trackSwitchedFestive : 'Играет «' + melodies[nextTrack] + '».';
+      showToast(vivaldi ? C.ui.trackSwitchedVivaldi : note, 2400);
     }
   });
 
