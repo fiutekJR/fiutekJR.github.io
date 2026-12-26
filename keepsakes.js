@@ -117,6 +117,7 @@ window.Keepsakes = (() => {
       link=URL.createObjectURL(blob);
       photo.src=save.href=link;
       photo.hidden=save.hidden=false;
+      audio.playShutter();
       hint.textContent='Можно зажать открытку и сохранить в фото.';
     }catch{
       hint.textContent='Открытка не загрузилась. Закрой окно и попробуй ещё раз.';

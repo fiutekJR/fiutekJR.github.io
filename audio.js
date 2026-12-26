@@ -10,19 +10,28 @@ window.FestiveAudio = (() => {
   let master = null;
   let musicGain = null;
   let timer = null;
-  let isPlaying = false;
+  let effectsGain = null;
+  let bowed = null;
+  let nextAt = 0;
+  let lastPurr = -Infinity;
+  let musicRequested = false;
+  let background = document.hidden;
   let userMuted = false;
   let track = 'festive'; // 'festive' | 'vivaldi'
   let effects = true;
+  let musicVolume = 75;
+  let effectsVolume = 60;
   const prefsKey = 'anya-audio';
   try {
     const pref = JSON.parse(localStorage.getItem(prefsKey) || '{}');
     userMuted = !!pref.muted;
     effects = pref.effects !== false;
+    if (Number.isInteger(pref.musicVolume) && pref.musicVolume > 0 && pref.musicVolume <= 100) musicVolume = pref.musicVolume;
+    if (Number.isInteger(pref.effectsVolume) && pref.effectsVolume > 0 && pref.effectsVolume <= 100) effectsVolume = pref.effectsVolume;
     if (pref.track === 'vivaldi') track = pref.track;
   } catch {}
   function savePreferences() {
-    try { localStorage.setItem(prefsKey, JSON.stringify({ muted: userMuted, track, effects })); } catch {}
+    try { localStorage.setItem(prefsKey, JSON.stringify({ muted: userMuted, track, effects, musicVolume, effectsVolume })); } catch {}
   }
   let step = 0;
 
@@ -51,37 +60,103 @@ window.FestiveAudio = (() => {
   };
 
   // Трек 2: Вивальди «Зима» (Largo, уютное переложение с мягким пиццикато-аккомпанементом)
+  // RV 297, II. Le Cène, Amsterdam, 1725, plate 520. BnF scans, solo p. 16,
+  // violin I p. 13 and continuo p. 10. https://imslp.org/wiki/Special:ImagefromIndex/310709
+  // Each bar has a solo, two pizzicato figures and a bass pitch per beat.
+  // Pitches use MIDI numbers. A bare pitch lasts one sixteenth, [pitch, length]
+  // sustains it and 0 marks a rest. Both violin parts sound an octave lower.
+  const LARGO_BARS = [
+    [[[75,2],82,80,[79,2],77,75,[77,2],[70,2],[0,2],[70,2]], [75,79,82,79], [74,77,82,77], [51,51,46,46]],
+    [[80,79,77,75,[74,2],[80,2],[80,2],[79,2],[0,2],[79,2]], [74,77,80,77], [75,79,82,79], [46,46,51,51]],
+    [[[77,2],79,80,[82,2],84,86,[75,2],77,79,[80,2],82,84], [77,74,82,80,79,77,75,74], [79,72,80,79,77,75,74,72], [50,50,48,48]],
+    [[[74,2],75,77,[79,2],80,82,[72,2],74,75,[77,2],79,75], [77,70,79,77,75,74,72,70], [75,68,77,75,74,72,70,69], [46,46,44,45]],
+    [[[74,5],70,69,70,[77,5],70,69,70], [74,77,82,77], [74,77,82,77], [46,46,46,46]],
+    [[[79,5],70,69,70,[81,5],77,75,77], [75,79,82,79], [77,81,84,81], [51,51,51,51]],
+    [[[82,3],70,[0,2],[82,2],82,80,79,77,75,74,72,70], [74,77,82,77], [72,77,82,77], [46,46,41,41]],
+    [[[72,6],[70,2],[70,4],[0,4]], [72,77,81,77], [70,74,77,74], [41,41,46,46]],
+    [[[70,2],77,75,[74,2],72,70,[72,2],[65,2],[0,2],[65,2]], [70,74,77,74], [69,72,77,72], [46,46,41,41]],
+    [[75,74,72,70,[69,2],[75,2],[75,2],[74,2],[0,2],[70,2]], [69,72,75,72], [74,77,82,77], [41,41,46,46]],
+    [[80,79,77,75,[74,2],[80,2],[80,2],[79,2],[0,2],[79,2]], [74,77,80,77], [75,79,82,79], [46,46,51,51]],
+    [[[72,2],74,75,[77,2],79,80,[74,2],75,77,[79,2],80,82], [75,80,75,80,77,80,77,82], [77,82,77,82,79,82,79,82], [44,44,46,46]],
+    [[[75,2],77,79,[80,2],82,84,[74,4],[0,2],74,75], [79,84,79,84,80,84,80,84], [74,77,82,77], [48,48,46,46]],
+    [[77,74,72,70,79,80,82,79,[77,2],[70,2],[0,2],74,75], [74,77,82,77,75,79,82,75], [74,77,82,77], [46,46,46,46]],
+    [[77,74,72,70,79,80,82,79,[77,2],[70,2],[0,2],77,82], [74,77,82,77,75,79,82,75], [74,77,82,77], [46,46,46,46]],
+    [[[79,2],77,75,[74,3],75,[75,8]], [75,79,82,75,74,77,82,77], [75,79,82,79], [39,46,39,39]],
+    [[[75,16]], [70,75,79,75], [67,70,75,70], [39,39,39,39]],
+    [[[75,10],[0,6]], [67,70,75], [], [39]]
+  ];
   const TRACK_VIVALDI = {
-    tempoMs: 410,
-    baseHz: 440.0, // A4 (F-major feel shifted warm)
-    notes: [
-      { n: 3, c: [-9, -2] }, { n: null, c: [-5] }, { n: 3, c: [-9] }, { n: 5, c: [-5] },
-      { n: 7, c: [-9, -2] }, { n: 5, c: [-5] }, { n: 3, c: [-9] }, { n: 2, c: [-5] },
-      { n: 0, c: [-12, -5] }, { n: null, c: [-8] }, { n: 2, c: [-12] }, { n: 3, c: [-8] },
-      { n: 5, c: [-10, -3] }, { n: null, c: [-7] }, { n: 3, c: [-10] }, { n: 2, c: [-7] },
-      { n: 0, c: [-14, -7] }, { n: 2, c: [-10] }, { n: 3, c: [-14] }, { n: 5, c: [-10] },
-      { n: 7, c: [-12, -5] }, { n: 8, c: [-8] }, { n: 7, c: [-12] }, { n: 5, c: [-8] },
-      { n: 3, c: [-9, -2] }, { n: 2, c: [-5] }, { n: 0, c: [-10] }, { n: -2, c: [-5] },
-      { n: 0, c: [-12, -9, -5] }, { n: null }, { n: null, c: [-5] }, { n: null }
-    ]
+    tempoMs: 60000 / (52 * 4),
+    notes: LARGO_BARS.flatMap(([solo, first, second, bass]) => {
+      const steps = Array.from({ length: 16 }, () => ({}));
+      let i = 0;
+      for (const note of solo) {
+        const [pitch, length] = Array.isArray(note) ? note : [note, 1];
+        if (pitch) steps[i].solo = { pitch: pitch - 12, length };
+        i += length;
+      }
+      for (const [half, pattern] of [first, second].entries()) {
+        for (let j = 0; j < 8; j++) {
+          const pitch = pattern[pattern.length === 4 ? j % 4 : j];
+          if (pitch) steps[half * 8 + j].pluck = pitch - 12;
+        }
+      }
+      bass.forEach((pitch, beat) => { steps[beat * 4].bass = pitch; });
+      return steps;
+    })
   };
 
   const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 
+  // Retire the entire channel, including voices scheduled slightly ahead.
+  // A new channel never reopens a note that was muted a moment ago.
+  function fadeOut(channel) {
+    if (!channel) return;
+    if (ctx.state !== 'running') {
+      channel.disconnect();
+      return;
+    }
+    const now = ctx.currentTime;
+    channel.gain.cancelScheduledValues(now);
+    channel.gain.setValueAtTime(channel.gain.value, now);
+    channel.gain.linearRampToValueAtTime(0, now + 0.024);
+    window.setTimeout(() => channel.disconnect(), 100);
+  }
+
+  function channel(level) {
+    const node = ctx.createGain();
+    node.gain.value = level;
+    node.connect(master);
+    return node;
+  }
+
   function ensureContext() {
+    if (background || document.hidden) return false;
+    if (ctx?.state === 'closed') {
+      pauseMusic();
+      silenceEffects();
+      ctx = null;
+      lastPurr = -Infinity;
+    }
     if (!ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return false;
-      ctx = new AudioCtx();
-      master = ctx.createGain();
-      master.gain.value = 0.85;
-      master.connect(ctx.destination);
-
-      musicGain = ctx.createGain();
-      musicGain.gain.value = 0.68;
-      musicGain.connect(master);
+      try {
+        ctx = new AudioCtx();
+        master = ctx.createGain();
+        master.gain.value = 0.85;
+        master.connect(ctx.destination);
+        const harmonics = [0, 1, .32, .19, .095, .05, .028, .009];
+        bowed = ctx.createPeriodicWave(new Float32Array(harmonics.length), new Float32Array(harmonics));
+        ctx.onstatechange = syncPlayback;
+      } catch {
+        ctx?.close().catch(() => {});
+        ctx = null;
+        return false;
+      }
     }
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      // Mobile browsers may require another gesture after a call or screen lock.
       ctx.resume().catch(() => {});
     }
     return true;
@@ -91,9 +166,9 @@ window.FestiveAudio = (() => {
     return base * Math.pow(2, semitone / 12);
   }
 
-  function playBell(semitone, { gain = 0.045, duration = 1.35, base = 523.25, dest = musicGain, delay = 0, wave = 'sine' } = {}) {
+  function playBell(semitone, { gain = 0.045, duration = 1.35, base = 523.25, dest = musicGain, at = ctx.currentTime, delay = 0, wave = 'sine' } = {}) {
     if (!ctx || !dest) return;
-    const t = ctx.currentTime + delay;
+    const t = at + delay;
 
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -123,77 +198,200 @@ window.FestiveAudio = (() => {
     osc2.stop(t + duration + 0.04);
   }
 
+  // A slow attack on the solo contrasts with the short raindrops underneath.
+  function playString(pitch, t, duration, level, legato) {
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.setPeriodicWave(bowed);
+    osc.frequency.value = freq(pitch - 69, 440);
+    env.gain.setValueAtTime(0, t);
+    if (legato) {
+      const attack = Math.min(0.095, duration * 0.16);
+      env.gain.linearRampToValueAtTime(level, t + attack);
+      env.gain.linearRampToValueAtTime(level * .78, t + duration * .83);
+      env.gain.linearRampToValueAtTime(0, t + duration + .045);
+      // A restrained vibrato only on sustained notes.
+      for (let i = 1; i * .095 < duration; i++) {
+        osc.detune.linearRampToValueAtTime((i % 2 ? 1 : -1) * Math.min(6, i), t + i * .095);
+      }
+    } else {
+      env.gain.linearRampToValueAtTime(level, t + .008);
+      env.gain.exponentialRampToValueAtTime(.0001, t + duration);
+      env.gain.linearRampToValueAtTime(0, t + duration + .02);
+    }
+    osc.connect(env).connect(musicGain);
+    osc.start(t);
+    osc.stop(t + duration + .06);
+  }
+
+  function playMusicStep(def, index, at) {
+    const item = def.notes[index];
+    if (def === TRACK_VIVALDI) {
+      const sixteenth = def.tempoMs / 1000;
+      if (item.solo) {
+        const { pitch, length } = item.solo;
+        playString(pitch, at, length * sixteenth, length > 1 ? .037 : .031, true);
+      }
+      if (item.pluck) playString(item.pluck, at, .46, index % 4 === 0 ? .017 : .012, false);
+      if (item.bass) playString(item.bass, at, sixteenth * 5, .032, false);
+      return;
+    }
+    item.c?.forEach(semi => playBell(semi, { gain: .017, duration: 1.5, base: def.baseHz, at }));
+    if (item.n != null) playBell(item.n, { gain: .044, duration: 1.35, base: def.baseHz, at });
+  }
+
   function currentTrackDef() {
     return track === 'vivaldi' ? TRACK_VIVALDI : TRACK_FESTIVE;
   }
 
+  // The audio clock sets the rhythm. Timers only refill a small lookahead
+  // window. After a long frame, never fire a backlog of notes all at once.
   function tick() {
-    if (!isPlaying || !ctx || ctx.state !== 'running') return;
+    if (!musicGain || ctx.state !== 'running') return;
     const def = currentTrackDef();
-    const item = def.notes[step % def.notes.length];
-    step += 1;
+    const now = ctx.currentTime;
+    if (nextAt < now) nextAt = now + .012;
+    while (nextAt < now + .20) {
+      playMusicStep(def, step, nextAt);
+      step = (step + 1) % def.notes.length;
+      nextAt += def.tempoMs / 1000;
+    }
+  }
 
-    if (item.c) {
-      item.c.forEach((semi) => {
-        playBell(semi, { gain: 0.017, duration: 1.5, base: def.baseHz });
-      });
+  function isPlaying() {
+    return timer !== null && ctx?.state === 'running';
+  }
+
+  function pauseMusic() {
+    if (timer === null) return;
+    window.clearInterval(timer);
+    timer = null;
+    // Pick up from the start of the current beat, even if its first note
+    // was scheduled but not yet heard when the page became hidden.
+    const def = currentTrackDef();
+    if (nextAt - def.tempoMs / 1000 > ctx.currentTime) {
+      step = (step + def.notes.length - 1) % def.notes.length;
     }
-    if (item.n !== null && item.n !== undefined) {
-      playBell(item.n, { gain: 0.044, duration: 1.35, base: def.baseHz });
+    if (track === 'vivaldi') step -= step % 4;
+    fadeOut(musicGain);
+    musicGain = null;
+  }
+
+  function silenceEffects() {
+    fadeOut(effectsGain);
+    effectsGain = null;
+  }
+
+  function syncPlayback() {
+    if (background || document.hidden || ctx?.state !== 'running') {
+      pauseMusic();
+      silenceEffects();
+    } else if (musicRequested && !userMuted) {
+      if (timer === null) {
+        musicGain = channel(musicVolume / 100);
+        nextAt = ctx.currentTime + .016;
+        tick();
+        timer = window.setInterval(tick, 45);
+      }
+    } else {
+      pauseMusic();
     }
+    window.dispatchEvent(new Event('festive-audio-change'));
   }
 
   function startMusic() {
     if (userMuted) return false;
-    if (!ensureContext()) return false;
-    if (isPlaying) return true;
-    isPlaying = true;
-    const def = currentTrackDef();
-    tick();
-    timer = window.setInterval(tick, def.tempoMs);
-    return true;
+    musicRequested = true;
+    if (ensureContext()) syncPlayback();
+    return isPlaying();
   }
 
   function stopMusic() {
-    isPlaying = false;
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
+    musicRequested = false;
+    syncPlayback();
   }
 
   function toggleMusic() {
-    userMuted = !userMuted;
+    userMuted = isPlaying();
     savePreferences();
     if (userMuted) stopMusic();
     else startMusic();
-    return isPlaying;
+    return isPlaying();
   }
 
   function switchTrack() {
+    pauseMusic();
     track = track === 'festive' ? 'vivaldi' : 'festive';
     step = 0;
     savePreferences();
-    stopMusic();
     if (!userMuted) startMusic();
     return track;
   }
 
-  function canPlaySfx() {
-    if (!effects) return false;
-    return ensureContext();
+  function toggleEffects() {
+    effects = !effects;
+    if (effects) ensureContext();
+    else silenceEffects();
+    savePreferences();
   }
+
+  // The switches remember the last nonzero level. Sliding to zero mutes
+  // just that channel and raising the slider enables it again.
+  function setVolume(kind, level) {
+    if (!Number.isInteger(level) || level < 0 || level > 100) return;
+    if (kind === 'music') {
+      userMuted = level === 0;
+      if (userMuted) stopMusic();
+      else {
+        musicVolume = level;
+        if (!isPlaying()) startMusic();
+        else musicGain.gain.setTargetAtTime(level / 100, ctx.currentTime, .012);
+      }
+    } else if (kind === 'effects') {
+      if (level && !effects) ensureContext();
+      effects = level > 0;
+      if (!effects) silenceEffects();
+      else {
+        effectsVolume = level;
+        if (effectsGain) effectsGain.gain.setTargetAtTime(level / 100, ctx.currentTime, .012);
+      }
+    }
+    savePreferences();
+  }
+
+  function activate(inRoom) {
+    if (inRoom && !userMuted) musicRequested = true;
+    if (!musicRequested && !effects) return;
+    if (ctx?.state === 'running' && (!musicRequested || isPlaying())) return;
+    if (ensureContext()) syncPlayback();
+  }
+
+  function canPlaySfx() {
+    // Never queue game events while audio is blocked or the screen is locked.
+    if (!effects || background || document.hidden || ctx?.state !== 'running') return false;
+    if (!effectsGain) effectsGain = channel(effectsVolume / 100);
+    return true;
+  }
+
+  function setBackground(hidden) {
+    background = hidden;
+    if (!hidden && musicRequested && !userMuted) ensureContext();
+    syncPlayback();
+  }
+  document.addEventListener('visibilitychange', () => setBackground(document.hidden));
+  window.addEventListener('pagehide', () => setBackground(true));
+  window.addEventListener('pageshow', () => setBackground(document.hidden));
 
   // --- Игровые и интерактивные звуковые эффекты ---
 
   function playBulb(index) {
     if (!canPlaySfx()) return;
     const semi = PENTATONIC[index % PENTATONIC.length];
-    playBell(semi, { gain: 0.052, duration: 1.05, base: 659.25, dest: master });
+    playBell(semi, { gain: 0.052, duration: 1.05, base: 493.88, dest: effectsGain });
   }
 
   // A short filtered noise burst, shaped by a series of gain peaks.
-  function texture(duration, frequency, peaks, volume, q = 1) {
+  function texture(duration, frequency, peaks, volume, q = 1, delay = 0) {
     const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*duration), ctx.sampleRate);
     const samples = buffer.getChannelData(0);
     for (let i=0; i<samples.length; i++) samples[i] = Math.random()*2-1;
@@ -202,9 +400,13 @@ window.FestiveAudio = (() => {
     filter.type='bandpass';
     filter.frequency.value=frequency;
     filter.Q.value=q;
-    const t=ctx.currentTime;
-    peaks.forEach((v,i)=>env.gain.linearRampToValueAtTime(v*volume,t+i*duration/(peaks.length-1)));
-    src.connect(filter).connect(env).connect(master);
+    const t = ctx.currentTime + .005 + delay;
+    env.gain.value = 0;
+    env.gain.setValueAtTime(peaks[0] * volume, t);
+    for (let i = 1; i < peaks.length; i++) {
+      env.gain.linearRampToValueAtTime(peaks[i] * volume, t + i * duration / (peaks.length - 1));
+    }
+    src.connect(filter).connect(env).connect(effectsGain);
     src.start(t);
   }
 
@@ -214,8 +416,28 @@ window.FestiveAudio = (() => {
     texture(.35, 1050, [0,.5,.12,.7,.4,0], .09);
   }
 
-  function playPurr(catIndex = 0) {
+  function playMap() {
     if (!canPlaySfx()) return;
+    texture(.21, 1480, [0,.8,.2,.6,.1,0], .07);
+    texture(.15, 3200, [0,.6,.1,.3,0], .045, 1, .055);
+  }
+
+  function playFrost() {
+    if (!canPlaySfx()) return;
+    texture(.52, 4200, [0,.32,.4,.65,.3,.5,0], .04, 2);
+    playBell(0, { base: 880, gain: .027, duration: .8, dest: effectsGain });
+    playBell(7, { base: 880, gain: .019, duration: .96, dest: effectsGain, delay: .16 });
+  }
+
+  function playShutter() {
+    if (!canPlaySfx()) return;
+    texture(.065, 2050, [0,1,.25,.5,0], .115, .9);
+    texture(.09, 1170, [0,1,.33,.2,0], .14, .8, .075);
+  }
+
+  function playPurr(catIndex = 0) {
+    if (!canPlaySfx() || ctx.currentTime - lastPurr < .23) return;
+    lastPurr = ctx.currentTime;
     const t=ctx.currentTime, bass=ctx.createOscillator(), gain=ctx.createGain();
     bass.type='triangle';
     bass.frequency.value=88+catIndex*9;
@@ -226,32 +448,31 @@ window.FestiveAudio = (() => {
       gain.gain.linearRampToValueAtTime(v*.22,t+i*.04+.039);
     }
     gain.gain.linearRampToValueAtTime(0,t+1.05);
-    bass.connect(gain).connect(master);bass.start(t);bass.stop(t+1.06);
+    bass.connect(gain).connect(effectsGain);bass.start(t);bass.stop(t+1.06);
     texture(1,380,[0,.7,1,.5,.8,.2,0],.15);
   }
 
   function playGavel() {
     if (!canPlaySfx()) return;
-    [0, 0.14].forEach((offset) => {
-      const t = ctx.currentTime + offset;
-      const osc = ctx.createOscillator();
-      const env = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(195, t);
-      osc.frequency.exponentialRampToValueAtTime(64, t + 0.09);
-      env.gain.setValueAtTime(0.11, t);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
-      osc.connect(env).connect(master);
-      osc.start(t);
-      osc.stop(t + 0.13);
-    });
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(245, t);
+    osc.frequency.exponentialRampToValueAtTime(84, t + .085);
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(.105, t + .003);
+    env.gain.exponentialRampToValueAtTime(.0001, t + .15);
+    osc.connect(env).connect(effectsGain);
+    osc.start(t);
+    osc.stop(t + .16);
+    texture(.075, 1150, [0,1,.3,.12,0], .135, 1.6);
   }
 
   function playObjection() {
     if (!canPlaySfx()) return;
-    playGavel();
     [0, 4, 7, 12].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.055, duration: 0.55, base: 440, dest: master, delay: idx * 0.025, wave: 'triangle' });
+      playBell(semi, { gain: 0.055, duration: 0.55, base: 440, dest: effectsGain, delay: idx * 0.025, wave: 'triangle' });
     });
   }
 
@@ -264,9 +485,9 @@ window.FestiveAudio = (() => {
     const pitches = [430, 510, 360];
     const base = pitches[speakerIdx % 3] + (Math.random() - 0.5) * 32;
     osc.frequency.setValueAtTime(base, t);
-    env.gain.setValueAtTime(0.018, t);
+    env.gain.setValueAtTime(0.012, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
-    osc.connect(env).connect(master);
+    osc.connect(env).connect(effectsGain);
     osc.start(t);
     osc.stop(t + 0.038);
   }
@@ -281,10 +502,10 @@ window.FestiveAudio = (() => {
     osc.frequency.exponentialRampToValueAtTime(58, t + 0.11);
     env.gain.setValueAtTime(0.08, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-    osc.connect(env).connect(master);
+    osc.connect(env).connect(effectsGain);
     osc.start(t);
     osc.stop(t + 0.16);
-    playBell(12, { gain: 0.032, duration: 0.55, base: 523.25, dest: master, delay: 0.05 });
+    playBell(12, { gain: 0.032, duration: 0.55, base: 523.25, dest: effectsGain, delay: 0.05 });
   }
 
   // Нарастающая высота тона при серии комбо в мини-игре
@@ -292,16 +513,16 @@ window.FestiveAudio = (() => {
     if (!canPlaySfx()) return;
     const idx = Math.min(PENTATONIC.length - 1, Math.max(0, combo - 1));
     const semi = PENTATONIC[idx];
-    playBell(semi, { gain: 0.052, duration: 0.52, base: 587.33, dest: master });
+    playBell(semi, { gain: 0.052, duration: 0.52, base: 440, dest: effectsGain });
     if (combo >= 4) {
-      playBell(semi + 7, { gain: 0.028, duration: 0.55, base: 587.33, dest: master, delay: 0.045 });
+      playBell(semi + 7, { gain: 0.028, duration: 0.55, base: 440, dest: effectsGain, delay: 0.045 });
     }
   }
 
   function playKatana() {
     if (!canPlaySfx()) return;
     [7, 12, 16, 19].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.04, duration: 0.72, base: 659.25, dest: master, delay: idx * 0.04 });
+      playBell(semi, { gain: 0.04, duration: 0.72, base: 493.88, dest: effectsGain, delay: idx * 0.04 });
     });
   }
 
@@ -309,7 +530,7 @@ window.FestiveAudio = (() => {
     if (!canPlaySfx()) return;
     playFizz();
     [0, 4, 7, 11, 14, 16].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.044, duration: 0.85, base: 523.25, dest: master, delay: idx * 0.05 });
+      playBell(semi, { gain: 0.044, duration: 0.85, base: 523.25, dest: effectsGain, delay: idx * 0.05 });
     });
   }
 
@@ -323,7 +544,7 @@ window.FestiveAudio = (() => {
     osc.frequency.exponentialRampToValueAtTime(110, t + 0.18);
     env.gain.setValueAtTime(0.085, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-    osc.connect(env).connect(master);
+    osc.connect(env).connect(effectsGain);
     osc.start(t);
     osc.stop(t + 0.24);
   }
@@ -349,35 +570,37 @@ window.FestiveAudio = (() => {
     env.gain.setValueAtTime(0.055, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
 
-    noise.connect(filter).connect(env).connect(master);
+    noise.connect(filter).connect(env).connect(effectsGain);
     noise.start(t);
   }
 
   function playSealBreak() {
     if (!canPlaySfx()) return;
+    texture(.14, 1580, [0,1,.15,.65,.1,0], .11);
+    texture(.44, 2970, [0,.5,.13,.8,.4,.23,0], .055, 1, .12);
     [0, 4, 7, 12].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.048, duration: 0.95, base: 523.25, dest: master, delay: idx * 0.07 });
+      playBell(semi, { gain: 0.048, duration: 0.95, base: 523.25, dest: effectsGain, delay: idx * 0.07 });
     });
   }
 
   function playAchievement() {
     if (!canPlaySfx()) return;
     [4, 7, 11, 16].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.052, duration: 1.05, base: 523.25, dest: master, delay: idx * 0.085 });
+      playBell(semi, { gain: 0.052, duration: 1.05, base: 523.25, dest: effectsGain, delay: idx * 0.085 });
     });
   }
 
   function playVictory67() {
     if (!canPlaySfx()) return;
     [0, 4, 7, 12, 16, 19].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.052, duration: 1.15, base: 523.25, dest: master, delay: idx * 0.07 });
+      playBell(semi, { gain: 0.052, duration: 1.15, base: 523.25, dest: effectsGain, delay: idx * 0.07 });
     });
   }
 
   function playCelebration() {
     if (!canPlaySfx()) return;
     [0, 4, 7, 11, 12, 16].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.045, duration: 1.25, base: 523.25, dest: master, delay: idx * 0.06 });
+      playBell(semi, { gain: 0.045, duration: 1.25, base: 523.25, dest: effectsGain, delay: idx * 0.06 });
     });
   }
 
@@ -393,7 +616,7 @@ window.FestiveAudio = (() => {
     osc.frequency.exponentialRampToValueAtTime(62, t + 0.045);
     env.gain.setValueAtTime(0.026, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
-    osc.connect(env).connect(master);
+    osc.connect(env).connect(effectsGain);
     osc.start(t);
     osc.stop(t + 0.065);
     if (!side && Math.random()<.42) texture(.22,570,[0,1,.15,.65,.2,0],.065,7);
@@ -410,7 +633,7 @@ window.FestiveAudio = (() => {
     osc.frequency.exponentialRampToValueAtTime(620, t + 0.11);
     env.gain.setValueAtTime(0.042, t);
     env.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
-    osc.connect(env).connect(master);
+    osc.connect(env).connect(effectsGain);
     osc.start(t);
     osc.stop(t + 0.15);
   }
@@ -419,20 +642,27 @@ window.FestiveAudio = (() => {
   function playTreeShake() {
     if (!canPlaySfx()) return;
     [7, 11, 14, 19].forEach((semi, idx) => {
-      playBell(semi, { gain: 0.038, duration: 0.78, base: 659.25, dest: master, delay: idx * 0.055 });
+      playBell(semi, { gain: 0.038, duration: 0.78, base: 493.88, dest: effectsGain, delay: idx * 0.055 });
     });
   }
 
   return {
+    activate,
     startMusic,
     stopMusic,
     toggleMusic,
     switchTrack,
     getTrack: () => track,
-    isPlaying: () => isPlaying,
+    isPlaying,
     isMuted: () => userMuted,
     hasEffects: () => effects,
-    toggleEffects: () => { effects = !effects; savePreferences(); },
+    toggleEffects,
+    setVolume,
+    getMusicVolume: () => userMuted ? 0 : musicVolume,
+    getEffectsVolume: () => effects ? effectsVolume : 0,
+    playMap,
+    playFrost,
+    playShutter,
     playBulb,
     playPurr,
     playPaper,

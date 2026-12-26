@@ -14,8 +14,6 @@
 
   const ICONS = {
     mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>',
-    musicOn: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
-    musicOff: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/><path d="M3 3l18 18"/></svg>',
     music: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
     candy: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="5"/><path d="M7 10L3 7v10l4-3"/><path d="M17 10l4-3v10l-4-3"/><path d="M10 10l4 4"/></svg>',
     can: '<svg viewBox="0 0 24 24"><rect x="7" y="4" width="10" height="17" rx="3"/><path d="M7 8h10"/><path d="M10 4l1.5-2h3"/><path d="M11 12.5c1.6-1 3.2.5 2 2.4-1.2 1.8-3 1.2-2.8-.6"/></svg>',
@@ -93,8 +91,8 @@
     btnTrack: document.getElementById('btn-track'),
     trackLabel: document.getElementById('track-label'),
     btnMusic: document.getElementById('btn-music'),
-    musicIcon: document.getElementById('music-icon'),
-    musicLabel: document.getElementById('music-label'),
+    musicVolume: document.getElementById('music-volume'),
+    effectsVolume: document.getElementById('effects-volume'),
     stationModal: document.getElementById('station-modal'),
     stationBody: document.getElementById('station-body'),
     awardsModal: document.getElementById('awards-modal'),
@@ -323,7 +321,7 @@
 
   els.toast.addEventListener('click', hideToast);
 
-  function unlockAchievement(id) {
+  function unlockAchievement(id, { sound = true } = {}) {
     if (state.achievements.includes(id)) return false;
     state.achievements.push(id);
     saveState();
@@ -335,7 +333,7 @@
     }
     const meta = C.achievements.find((a) => a.id === id);
     if (meta) {
-      AudioFX.playAchievement();
+      if (sound) AudioFX.playAchievement();
       const complete = state.achievements.length === C.achievements.length;
       showToast(complete ? '8 из 8! В достижениях тебя ждёт записка.' :
         `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`, complete ? 4400 : 3100);
@@ -365,16 +363,23 @@
     }
   }
 
+  function showVolume(input, value) {
+    input.value = value;
+    input.style.setProperty('--level', value + '%');
+    input.setAttribute('aria-valuetext', value + '%');
+  }
+
   function updateHud() {
     els.awardsCount.textContent = `${state.achievements.length}/${C.achievements.length}`;
-    const playing = !AudioFX.isMuted();
+    const playing = AudioFX.isPlaying();
     effectsBtn.setAttribute('aria-pressed', String(AudioFX.hasEffects()));
     const track = AudioFX.getTrack();
     els.btnMusic.setAttribute('aria-pressed', String(playing));
-    els.musicIcon.innerHTML = playing ? ICONS.musicOn : ICONS.musicOff;
-    els.musicLabel.textContent = 'Музыка';
+    showVolume(els.musicVolume, AudioFX.getMusicVolume());
+    showVolume(els.effectsVolume, AudioFX.getEffectsVolume());
     els.trackLabel.textContent = track === 'vivaldi' ? C.ui.musicVivaldi : C.ui.musicFestive;
     els.btnTrack.classList.toggle('is-vivaldi', track === 'vivaldi');
+    els.btnTrack.setAttribute('aria-label', 'Мелодия: ' + els.trackLabel.textContent + '. Сменить мелодию');
   }
 
   /* ========================================================================
@@ -650,7 +655,10 @@
   };
 
   function showMap(open) {
-    if (open) Keepsakes.dismiss();
+    if (open) {
+      Keepsakes.dismiss();
+      AudioFX.playMap();
+    }
     els.appShell.classList.toggle('map-open', open);
     for (const btn of [els.roomHeader, placeBtn]) btn.setAttribute('aria-expanded', String(open));
     if (open) els.worldHint.hidden = true;
@@ -1791,10 +1799,6 @@
         userMovedOnce = true;
         els.worldHint.hidden = true;
       }
-      if (!AudioFX.isMuted() && !AudioFX.isPlaying() && state.welcomeSeen) {
-        AudioFX.startMusic();
-        updateHud();
-      }
     },
     onNearStation: (stationId) => {
       updateActionButton(stationId);
@@ -1849,7 +1853,7 @@
       if (ticker) els.gTicker.textContent = ticker;
     },
     onFever: () => {
-      unlockAchievement('peach-fever');
+      unlockAchievement('peach-fever', { sound: false });
     },
     onGameComplete: (res) => {
       const hadBest = state.bestTimeSec > 0;
@@ -1863,7 +1867,7 @@
       saveState();
       world.setBoxState({ revealed: true, checked: state.checkedGifts });
       syncStoryState();
-      unlockAchievement('operation-67');
+      unlockAchievement('operation-67', { sound: false });
       window.setTimeout(() => showGameResultOverlay({ ...res, isNewRecord }), 480);
     }
   });
@@ -2395,6 +2399,7 @@
       if (currentSheet === 'welcome') {
         state.welcomeSeen = true;
         saveState();
+        AudioFX.startMusic();
         showFirstHint();
       }
       closeStationSheet();
@@ -2495,6 +2500,7 @@
       if (currentSheet === 'welcome') {
         state.welcomeSeen = true;
         saveState();
+        AudioFX.startMusic();
         showFirstHint();
       }
       closeStationSheet();
@@ -2545,6 +2551,18 @@
     openStationSheet('welcome');
   });
 
+  // A returning visitor may open the menu or the map without moving first.
+  // Touch unlocks audio on release in some browsers. Retry after interruptions.
+  function activateAudio(e) {
+    if (!e.isTrusted || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest?.('.sound-options')) return;
+    AudioFX.activate(state.welcomeSeen);
+  }
+  for (const event of ['pointerdown', 'pointerup', 'keydown', 'click']) {
+    document.addEventListener(event, activateAudio, { capture: true, passive: true });
+  }
+  window.addEventListener('festive-audio-change', updateHud);
+
   function closeSettings() {
     settings.hidden = true;
     syncModalShellState();
@@ -2567,6 +2585,13 @@
   });
   for (const id of ['settings-close', 'settings-done']) document.getElementById(id).addEventListener('click', closeSettings);
   settings.addEventListener('click', e => { if (e.target === settings) closeSettings(); });
+  for (const [kind, input] of [['music', els.musicVolume], ['effects', els.effectsVolume]]) {
+    input.addEventListener('input', () => {
+      AudioFX.setVolume(kind, input.valueAsNumber);
+      updateHud();
+    });
+  }
+  els.effectsVolume.addEventListener('change', () => AudioFX.playBulb(2));
   effectsBtn.addEventListener('click', () => {
     AudioFX.toggleEffects();
     AudioFX.playBulb(2);
@@ -2574,18 +2599,22 @@
   });
 
   els.btnMusic.addEventListener('click', () => {
+    hideToast();
     AudioFX.toggleMusic();
     updateHud();
   });
 
   els.btnTrack.addEventListener('click', () => {
+    hideToast();
     const nextTrack = AudioFX.switchTrack();
     updateHud();
-    if (nextTrack === 'vivaldi') {
-      const unlocked = unlockAchievement('vivaldi-study');
-      if (!unlocked && !AudioFX.isMuted()) showToast(C.ui.trackSwitchedVivaldi, 2800);
-    } else {
-      if (!AudioFX.isMuted()) showToast(C.ui.trackSwitchedFestive, 2400);
+    const vivaldi = nextTrack === 'vivaldi';
+    const unlocked = vivaldi && unlockAchievement('vivaldi-study', { sound: false });
+    if (unlocked) return;
+    if (AudioFX.isMuted()) {
+      showToast('Выбрано: ' + els.trackLabel.textContent + '. Музыка выключена.', 2800);
+    } else if (AudioFX.isPlaying()) {
+      showToast(vivaldi ? C.ui.trackSwitchedVivaldi : C.ui.trackSwitchedFestive, 2400);
     }
   });
 

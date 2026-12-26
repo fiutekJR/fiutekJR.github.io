@@ -1116,7 +1116,7 @@ window.RoomWorld = (() => {
           const wz = WINDOW_ZONES[i];
           if (Math.abs(worldX - wz.x) <= 50 && ly >= 97) {
             w.snowGustTimer = 2.4;
-            AudioFX.playBulb(i + 4);
+            AudioFX.playFrost();
             w.frost = {x:wz.x, side:worldX < wz.x ? -1 : 1, until:w.elapsed+4};
             clearBubble();
             return;

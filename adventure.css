@@ -436,6 +436,29 @@ html, body,.app-shell { overflow:clip; }
 #station-modal.invitation .summons h2 {font-family:var(--pixel);color:#215947;}
 
 #settings #track-label {color:#286550;}
+#settings .sound-row {
+  display:grid; grid-template-columns:6em minmax(0,1fr) 46px; gap:12px; align-items:center;
+  border-bottom:1px solid #dfc5a1; font:700 16px var(--font-display); color:#502b36;
+}
+#settings .sound-row label {display:flex; align-items:center; min-height:48px; cursor:pointer;}
+#settings .sound-row button {border:0; min-height:55px;}
+#settings .sound-row input {
+  appearance:none; -webkit-appearance:none; width:100%; min-width:0; margin:0; height:44px;
+  background:linear-gradient(to right,#327c5f var(--level),#d6b890 var(--level)) center / 100% 6px no-repeat;
+  touch-action:pan-y; cursor:pointer;
+}
+#settings .sound-row input::-webkit-slider-thumb {
+  -webkit-appearance:none; width:17px; height:22px; background:#fff8e2;
+  border:2px solid #634734; border-radius:3px; box-shadow:inset 0 -4px #efd2a1;
+}
+#settings .sound-row input::-moz-range-thumb {
+  box-sizing:border-box; width:17px; height:22px; background:#fff8e2;
+  border:2px solid #634734; border-radius:3px; box-shadow:inset 0 -4px #efd2a1;
+}
+#settings .sound-row input:focus-visible {outline:2px solid #327c5f; outline-offset:1px;}
+@media (max-width:350px) {
+  #settings .sound-row {font-size:14px; gap:8px;}
+}
 #settings .sound-options [aria-pressed]::after {
   width:46px;height:25px;box-sizing:border-box;border:2px solid #74513b;border-radius:3px;
   background:linear-gradient(#fff8e2,#fff8e2) 3px center/16px 15px no-repeat,#ae8f6a;
