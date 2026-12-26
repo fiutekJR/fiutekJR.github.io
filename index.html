@@ -17,7 +17,7 @@
   <link rel="preload" href="assets/room/sounds.wav?v=2" as="fetch" crossorigin>
   <link rel="preload" href="fonts/PixelifySans.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="styles.css?v=67.15">
-  <link rel="stylesheet" href="adventure.css?v=67.37">
+  <link rel="stylesheet" href="adventure.css?v=67.38">
 </head>
 <body>
   <canvas id="snow-canvas" aria-hidden="true"></canvas>
@@ -195,7 +195,7 @@
         <div id="award-progress" aria-hidden="true"></div>
         <div class="awards-scroll-body">
           <div id="secret-67-bar" class="secret-67-bar"></div>
-          <button id="secret-note" class="bonus-note" hidden>Открыть секретную записку</button>
+          <button type="button" id="secret-note" class="bonus-note" aria-live="polite" hidden></button>
           <ul id="awards-list" class="awards-list"></ul>
           <button type="button" id="btn-reset-progress" class="link-quiet">Сбросить прогресс</button>
         </div>
@@ -255,11 +255,12 @@
       </section>
     </article>
   </dialog>
-  <script src="content.js?v=67.37"></script>
-  <script src="audio.js?v=67.32"></script>
+  <script src="content.js?v=67.38"></script>
+  <script src="audio.js?v=67.38"></script>
   <script src="winter.js?v=67.15"></script>
-  <script src="world.js?v=67.37"></script>
+  <script src="world.js?v=67.38"></script>
   <script src="keepsakes.js?v=67.37"></script>
-  <script src="app.js?v=67.37"></script>
+  <script src="court-die.js?v=67.38"></script>
+  <script src="app.js?v=67.38"></script>
 </body>
 </html>

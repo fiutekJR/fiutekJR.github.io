@@ -1123,6 +1123,7 @@ window.RoomWorld = (() => {
         if (reaction.hop) floatPatHeart(true);
       }
       showPat(reaction);
+      callbacks.onAnyaPat?.();
       if (w.elapsed - lastPatSound > .35) {
         AudioFX.playHeadPat();
         lastPatSound = w.elapsed;

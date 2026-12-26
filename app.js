@@ -121,6 +121,7 @@
       photoDate: null,
       councilChoice: null,
       appealId: null,
+      appealCompleted: false,
       gameCompleted: false,
       boxUnlocked: false,
       bestTimeSec: 0,
@@ -128,6 +129,7 @@
       checkedGifts: [],
       expandedGift: null,
       pattedCats: [],
+      noteEarned: false,
       totalCatTaps: 0,
       catQuoteIndex: [0, 0, 0],
       treeShakes: 0,
@@ -142,7 +144,16 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultState();
-      return { ...defaultState(), ...JSON.parse(raw) };
+      const data = JSON.parse(raw);
+      const saved = { ...defaultState(), ...data };
+      // Раньше записку можно было получить прямо в финале, погладив каждого котёнка
+      // или собрав три награды. Оставляем доступ тем, кто уже его получил.
+      if (data.noteEarned === undefined && saved.letterOpen) {
+        saved.noteEarned = saved.achievements.length >= 3 || saved.achievements.includes('all-cats');
+      }
+      // В прежних сохранениях об апелляции говорит только поправка к решению.
+      if (saved.appealId) saved.appealCompleted = true;
+      return saved;
     } catch {
       return defaultState();
     }
@@ -164,6 +175,7 @@
   let councilJustStamped = false;
   let appealCase = null;
   let courtCueTimers = [];
+  let cancelCourtRoll = null;
   let juryTapIdx = 0;
   let curtainTimers = [];
   let curtainFinishCb = null;
@@ -180,6 +192,8 @@
   }
 
   function clearCourtCues() {
+    cancelCourtRoll?.();
+    cancelCourtRoll = null;
     AudioFX.stopAnya();
     courtCueTimers.forEach((id) => clearTimeout(id));
     courtCueTimers = [];
@@ -230,7 +244,7 @@
 
   // Сначала Аня произносит выбранную реплику, затем отвечают судьи.
   // Первое нажатие во время печати раскрывает фразу. Судьи ждут кнопки «Продолжить».
-  function sayAnswer(text, face, next) {
+  function sayAnswer(text, face, next, roll = null) {
     clearCourtCues();
     hideToast();
     stopTypewriter();
@@ -245,9 +259,15 @@
       '<button type="button" class="court-next-btn">Показать целиком</button>';
     panel.querySelector('.anya-portrait img').src = 'assets/game/mini-anya-' + face + '.png';
     const line = panel.querySelector('.anya-words span');
+    if (roll) {
+      const hint = document.createElement('small');
+      hint.className = 'roll-hint';
+      hint.textContent = roll.hint;
+      panel.insertBefore(hint, panel.lastElementChild);
+    }
     world.bindPatButton(panel.querySelector('.anya-portrait'));
     const button = panel.querySelector('.court-next-btn');
-    button.setAttribute('aria-description', 'Аня. ' + text);
+    button.setAttribute('aria-description', 'Аня. ' + text + (roll ? ' ' + roll.hint : ''));
     const keyboard = els.courtDock.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
     els.courtDock.replaceChildren(panel);
     els.courtDock.scrollTop = 0;
@@ -255,7 +275,7 @@
       stopTypewriter();
       line.textContent = text;
       panel.classList.remove('is-typing');
-      button.textContent = 'Продолжить';
+      button.textContent = roll ? 'Бросить кубик' : 'Продолжить';
     };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       showFullAnswer();
@@ -274,9 +294,52 @@
       if (!panel.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
       const focusNext = button.matches(':focus-visible');
       clearCourtCues();
-      next();
+      if (roll) showCharismaRoll(roll, next);
+      else next();
       if (focusNext) focusCourtAction();
     };
+  }
+
+  // Сначала показываем, что дал бросок. Реплика судьи ждёт следующего нажатия.
+  function showCharismaRoll(roll, next) {
+    const panel = document.createElement('div');
+    panel.className = 'court-box charisma-roll';
+    panel.innerHTML = `
+      <div class="roll-tray">
+        <div class="roll-die" aria-hidden="true">
+          <canvas width="144" height="156"></canvas>
+        </div>
+        <div class="roll-result" role="status" aria-atomic="true"></div>
+      </div>
+      <button type="button" class="court-next-btn" aria-disabled="true">Бросок на харизму…</button>`;
+    const button = panel.querySelector('button');
+    const die = panel.querySelector('canvas');
+    els.courtDock.replaceChildren(panel);
+    els.courtDock.scrollTop = 0;
+    els.courtDock.dataset.step = 'roll';
+    function land() {
+      cancelCourtRoll = null;
+      if (!panel.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
+      panel.classList.add('landed');
+      panel.querySelector('.roll-result').innerHTML = `
+        <span>Харизма</span><strong>20 из 20!</strong><p>${roll.result}</p>`;
+      button.removeAttribute('aria-disabled');
+      button.textContent = 'Дальше';
+      AudioFX.playFrost();
+      world.setPlayerEmotion('happy', 2);
+      button.onclick = () => {
+        if (!panel.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
+        const keyboard = button.matches(':focus-visible');
+        next();
+        if (keyboard) focusCourtAction();
+      };
+    }
+    if (window.rollCourtDie) {
+      cancelCourtRoll = window.rollCourtDie(die, AudioFX.playDice, land);
+    } else {
+      die.hidden = true;
+      land();
+    }
   }
 
   function startTypewriter(text, speakerIdx) {
@@ -310,12 +373,14 @@
         photoDate: state.photoDate,
         councilChoice: state.councilChoice,
         appealId: state.appealId,
+        appealCompleted: state.appealCompleted,
         gameCompleted: state.gameCompleted,
         boxUnlocked: state.boxUnlocked,
         bestTimeSec: state.bestTimeSec,
         letterOpen: state.letterOpen,
         checkedGifts: state.checkedGifts,
         pattedCats: state.pattedCats,
+        noteEarned: state.noteEarned,
         totalCatTaps: state.totalCatTaps,
         treeShakes: state.treeShakes,
         bulbTaps: state.bulbTaps,
@@ -376,35 +441,84 @@
 
   els.toast.addEventListener('click', hideToast);
 
-  // Записка идёт после основного письма. На коротком пути её можно получить
-  // прямо в финале, погладив каждого котёнка. Считаются и прошлые встречи.
-  function earnedNote() {
-    return state.achievements.length >= C.finale.noteAwards || state.achievements.includes('all-cats');
+  // Записка идёт после основного письма. Погладить Аню можно и раньше,
+  // в любой комнате или на её портрете. Считаются и прошлые встречи.
+  function earnNote() {
+    if (state.noteEarned) return;
+    state.noteEarned = true;
+    saveState();
+    if (!state.letterOpen) return;
+    if (els.courtDock.hidden && els.stationModal.hidden && els.awardsModal.hidden) {
+      showToast('У дивана тебя ждёт записка.', 3000);
+    }
+    if (!els.awardsModal.hidden) refreshNoteButton(noteButton);
+    refreshFinale();
   }
 
   function noteReady() {
-    return state.letterOpen && earnedNote();
+    return state.letterOpen && state.noteEarned;
+  }
+
+  function refreshNoteButton(button) {
+    button.hidden = !state.letterOpen;
+    button.classList.toggle('note-hint', !noteReady());
+    if (noteReady()) {
+      button.textContent = 'Открыть секретную записку';
+    } else {
+      button.innerHTML = `<span class="note-portrait"><img src="assets/game/mini-anya.png" alt=""></span>
+        <span>Секретная записка<small>Погладь Аню, чтобы открыть</small></span>
+        <img class="note-heart" src="assets/ui/blue-heart.svg" alt="">`;
+    }
+  }
+
+  function bindNoteButton(button) {
+    // При поглаживании браузер может не прислать click. Засчитываем жест при
+    // отпускании пальца, а читать даём по следующему отдельному нажатию.
+    let pointer = null;
+    let handled = false;
+    function pet() {
+      AudioFX.playHeadPat();
+      earnNote();
+      floatPetHeart(button, button.clientWidth * .42, 0, true);
+      floatPetHeart(button, button.clientWidth * .57, 8, true);
+    }
+    button.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      handled = false;
+      if (noteReady() || !state.letterOpen) return;
+      pointer = e.pointerId;
+      button.setPointerCapture(pointer);
+      button.classList.add('petting');
+    });
+    function release(e) {
+      if (e.pointerId !== pointer) return;
+      pointer = null;
+      button.classList.remove('petting');
+      if (e.type !== 'pointerup' || noteReady()) return;
+      handled = true;
+      const rect = button.getBoundingClientRect();
+      if (e.clientY < rect.top - 10 || e.clientY > rect.bottom + 10 ||
+          e.clientX < rect.left - 10 || e.clientX > rect.right + 10) return;
+      pet();
+    }
+    button.addEventListener('pointerup', release);
+    button.addEventListener('pointercancel', release);
+    button.addEventListener('lostpointercapture', release);
+    button.addEventListener('click', e => {
+      if (!state.letterOpen || (handled && e.detail)) return;
+      if (noteReady()) Keepsakes.bonus();
+      else pet();
+    });
   }
 
   function refreshFinale() {
     if (currentSheet !== 'finale') return;
     const sheet = els.stationBody;
-    const ready = noteReady();
     sheet.querySelector('.finale-summary b').textContent = state.achievements.length + '/' + C.achievements.length;
-    sheet.querySelector('.bonus-note').hidden = !ready;
-    const hint = sheet.querySelector('.note-hint');
-    hint.hidden = ready;
-    hint.querySelector('b').textContent = state.pattedCats.length + '/' + C.cats.length;
-    const remaining = C.cats.filter(cat => !state.pattedCats.includes(cat.id));
-    const caption = sheet.querySelector('.photo-tap-hint');
-    if (!ready && state.pattedCats.length) {
-      caption.textContent = remaining.length === 1 ? remaining[0].name + ' ждёт' : 'Погладь ещё двоих';
-    } else if (ready && state.totalCatTaps) {
-      caption.textContent = `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`;
-    }
+    refreshNoteButton(sheet.querySelector('.bonus-note'));
     sheet.querySelectorAll('.cat-hit').forEach((button, i) => {
       const cat = C.cats[i];
-      const petted = !ready && state.pattedCats.includes(cat.id);
+      const petted = !state.achievements.includes('all-cats') && state.pattedCats.includes(cat.id);
       button.classList.toggle('found-cat', petted);
       button.setAttribute('aria-label', petted ? cat.name + ' уже поглажен' : 'Погладить котёнка: ' + cat.name);
     });
@@ -417,7 +531,6 @@
 
   function unlockAchievement(id, { sound = true, toast = true } = {}) {
     if (state.achievements.includes(id)) return false;
-    const hadNote = noteReady();
     state.achievements.push(id);
     saveState();
     updateHud();
@@ -428,12 +541,10 @@
     if (meta) {
       if (sound) AudioFX.playAchievement();
       const complete = state.achievements.length === C.achievements.length;
-      const newNote = !hadNote && noteReady();
       if (toast) {
         let message = `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`;
         if (complete) message = C.finale.allFoundBonus;
-        else if (newNote && currentSheet !== 'finale') message += ' · Записка в достижениях';
-        showToast(message, complete || newNote ? 3900 : 3100, true);
+        showToast(message, complete ? 3900 : 3100, true);
       }
       els.btnAwards.classList.remove('pulse');
       void els.btnAwards.offsetWidth;
@@ -752,7 +863,7 @@
 
     if (state.pattedCats.length === C.cats.length) {
       // Когда на фото появляется кнопка записки, не закрываем поздравление уведомлением.
-      unlockAchievement('all-cats', { toast: sceneKey !== 'finale' || noteReady() });
+      unlockAchievement('all-cats', { toast: sceneKey !== 'finale' });
     } else if (sceneKey === 'finale') refreshFinale();
     if (state.totalCatTaps === 6) {
       showToast(C.surprises.sixTapsWhisper, 2500);
@@ -991,8 +1102,10 @@
       });
     } else {
       // Повторный визит: свободная прогулка по залу суда (можно гладить судей, присяжных или открыть бланк!)
-      syncCourtUiMode(false, false);
-      world.enterLocation('court', { walkIn: false, locked: false, spawnX: 391 });
+      // Если вышли домой до первой апелляции, продолжаем с решения совета.
+      world.enterLocation('court', { walkIn: false, spawnX: 391 });
+      if (state.appealCompleted) syncCourtUiMode(false, false);
+      else openCourtDialog('decree');
     }
     renderWaypoints();
     updateActionButton(world.getNearestStation());
@@ -1346,14 +1459,14 @@
 
   // У каждого судьи свой ход. Кнопка хранит продолжение только пока видна,
   // поэтому после выхода из зала или повтора дела старые реплики не возвращаются.
-  function showCourtPrompt(next, label = 'Коснись экрана', icon = '', actor = 'plombir') {
+  function showCourtPrompt(next, label = 'Коснись экрана', actor = 'plombir') {
     const keyboard = els.courtDock.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'court-next-btn court-tap';
     const portrait = actor === 'jury' ? 'jury-cat-1' : 'judge-' + actor;
     button.style.setProperty('--judge', 'url("assets/court/' + portrait + '.png")');
-    button.innerHTML = icon + '<span>' + label + '</span><img class="reply-arrow" src="assets/ui/arrow.svg" alt="">';
+    button.innerHTML = '<span>' + label + '</span><img class="reply-arrow" src="assets/ui/arrow.svg" alt="">';
     button.onclick = () => {
       if (!button.isConnected || els.courtDock.hidden || !isInCouncilLocation()) return;
       const keepFocus = button.matches(':focus-visible');
@@ -1366,10 +1479,10 @@
   }
 
   function focusCourtAction() {
-    els.courtDock.querySelector('.court-next-btn,.court-choice-btn,.roam')?.focus({preventScroll:true});
+    els.courtDock.querySelector('.court-next-btn,.court-choice-btn,.verdict-options button')?.focus({preventScroll:true});
   }
 
-  function readCourtLines(lines, panelPrompt, showPanel, icon) {
+  function readCourtLines(lines, panelPrompt, showPanel) {
     let index = 0;
     function advance() {
       const line = lines[index++];
@@ -1389,7 +1502,7 @@
         // Если у судьи есть заключительная фраза внизу, она ждёт ещё одного тапа.
         const prompt = index < lines.length ? 'Коснись экрана' : panelPrompt;
         if (prompt) {
-          showCourtPrompt(advance, prompt, index === 1 ? icon : '', line.actor);
+          showCourtPrompt(advance, prompt, line.actor);
           return;
         }
       }
@@ -1409,7 +1522,7 @@
   let lastPromptTap = null;
   function rememberCourtPress(e) {
     if (e.type === 'keydown' && (e.repeat || (e.key !== 'Enter' && e.key !== ' '))) return;
-    typingAtPress = revealLine ? els.courtDock.firstElementChild : null;
+    typingAtPress = revealLine || cancelCourtRoll ? els.courtDock.firstElementChild : null;
   }
   els.worldStage.addEventListener('pointerdown', rememberCourtPress, true);
   els.worldStage.addEventListener('keydown', rememberCourtPress, true);
@@ -1434,7 +1547,7 @@
     if (e.detail && next.classList.contains('court-tap')) {
       lastPromptTap = { time:e.timeStamp, x:e.clientX, y:e.clientY };
     }
-    if (revealLine || (pressed && pressed === els.courtDock.firstElementChild)) {
+    if (cancelCourtRoll || revealLine || (pressed && pressed === els.courtDock.firstElementChild)) {
       e.stopPropagation();
       e.preventDefault();
       revealLine?.();
@@ -1456,7 +1569,6 @@
     const savedClause = C.council.beat2Choices.find((c) => c.id === state.councilChoice);
     let html = '';
     const lines = [];
-    let cueIcon = '';
     let typeTarget = null;
     const judge = (idx, text, tone) => ({ actor: actorKeyByIdx(idx), text, tone });
 
@@ -1466,7 +1578,7 @@
       const lead = item?.actor ?? 1;
       const other = lead === 0 ? 2 : 0;
       world.setCourtWhispering(false);
-      world.setCourtLocked(false);
+      world.setCourtLocked(!state.appealCompleted);
       world.clearCourtBubbles();
       world.setPlayerEmotion(result ? 'happy' : 'surprised', 3);
       lines.push(judge(lead, item?.line || C.council.appealLine), judge(other, item?.aside || C.council.appealAside));
@@ -1588,13 +1700,8 @@
     } else if (councilStep === 'r2' && councilReply2) {
       world.setCourtWhispering(false);
       world.clearCourtBubbles();
-      const rolled = councilReply2.id === 'snacks';
       world.setPlayerEmotion(councilReply2.id === 'supreme' ? 'pout' : 'happy', 5.0);
       const spIdx = councilReply2.speakerIdx;
-      if (rolled) {
-        AudioFX.playDice();
-        cueIcon = '<img class="rolled-die" src="assets/' + replyArt.snacks + '" alt="На кубике выпало 20">';
-      }
       lines.push(judge(spIdx, councilReply2.topBubble, councilReply2.id === 'supreme' ? 'grumble' : 'talk'));
       if (councilReply2.sideComment) lines.push(councilReply2.sideComment);
       typeTarget = { text: councilReply2.reply, idx: spIdx };
@@ -1612,7 +1719,7 @@
       `;
     } else {
       world.setCourtWhispering(false);
-      world.setCourtLocked(false);
+      world.setCourtLocked(!state.appealCompleted);
       world.resetCourtCamera();
       world.setPlayerEmotion('happy', 6.0);
       markVisited('cats');
@@ -1657,13 +1764,15 @@
           </div>
         </div>
         <div class="verdict-options">
-          <button type="button" class="roam" data-court-action="close-court-dock">
-            ${ICONS.paw}<span>${C.council.roamCourtBtn}</span>
-          </button>
+          ${state.appealCompleted ? `
+            <button type="button" class="roam" data-court-action="close-court-dock">
+              ${ICONS.paw}<span>${C.council.roamCourtBtn}</span>
+            </button>` : ''}
           <button type="button" class="appeal-link" data-court-action="court-appeal">
-            ${ICONS.mail} ${ruling ? 'Ещё апелляция' : C.council.appealBtn}
+            <img src="assets/ui/letter.svg" alt="">
+            <span>${state.appealCompleted ? (ruling ? 'Ещё апелляция' : 'Апелляция') : C.council.appealBtn}</span>
           </button>
-          <button type="button" class="appeal-link" data-court-action="court-replay">Суд заново</button>
+          <button type="button" class="replay-link" data-court-action="court-replay">Суд заново</button>
         </div>
       `;
     }
@@ -1686,7 +1795,7 @@
         AudioFX.playCatVoice(typeTarget.idx, 'aside');
         startTypewriter(typeTarget.text, typeTarget.idx);
       }
-    }, cueIcon);
+    });
 
     if (councilJustStamped && councilStep === 'decree') {
       councilJustStamped = false;
@@ -1698,7 +1807,7 @@
           const rect = seal.getBoundingClientRect();
           AudioFX.playStamp();
           try { if (navigator.vibrate) navigator.vibrate(24); } catch {}
-          spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, false);
+          if (rect.width) spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 12, false);
         }
       }, 320));
     }
@@ -1917,11 +2026,7 @@
             ${state.bestTimeSec > 0 ? `<span><b>${state.bestTimeSec} с</b>Рекорд</span>` : ''}
           </button>
           <div class="finale-note" aria-live="polite">
-            <div class="note-hint" hidden>
-              <img src="assets/ui/letter.svg" alt="">
-              <span>У котят записка!<small>Погладь всех троих на фото</small></span><b></b>
-            </div>
-            <button type="button" class="bonus-note" data-sheet-action="bonus" hidden>Открыть секретную записку</button>
+            <button type="button" class="bonus-note" data-sheet-action="bonus" hidden></button>
           </div>
           <div class="keepsake-actions">
             <button type="button" data-sheet-action="celebrate">${ICONS.spark} ${C.finale.burstCta} ${ICONS.spark}</button>
@@ -1933,6 +2038,7 @@
     }
 
     els.stationBody.innerHTML = html;
+    if (kind === 'finale') bindNoteButton(els.stationBody.querySelector('.bonus-note'));
     refreshFinale();
   }
 
@@ -2093,6 +2199,7 @@
     onInteractStation: (stationId) => {
       handleInteractStation(stationId);
     },
+    onAnyaPat: earnNote,
     isReadingCourt: () => Boolean(courtTapAction()),
     onCourtPetJudge: (catIdx, clientX, clientY) => {
       handleCourtPetJudge(catIdx, clientX, clientY);
@@ -2514,7 +2621,7 @@
           spawnSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2, 14, false);
         }
         openCourtDialog('r2');
-      });
+      }, ch.roll);
       return;
     }
 
@@ -2558,6 +2665,8 @@
       if (!answer) return;
       sayAnswer(answer.say, answer.id === 'judge' ? 'blush' : 'happy', () => {
         state.appealId = answer.id;
+        // Прогулка открывается один раз. Новое дело меняет только текущую поправку.
+        state.appealCompleted = true;
         saveState();
         openCourtDialog('ruling');
       });
@@ -2699,7 +2808,6 @@
     }
 
     if (act === 'photo') return Keepsakes.openPhoto(state.photoDate);
-    if (act === 'bonus' && noteReady()) return Keepsakes.bonus();
     if (act === 'celebrate') {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const photo = els.stationBody.querySelector('.photo-frame');
@@ -2742,9 +2850,7 @@
   }
 
   const noteButton = document.getElementById('secret-note');
-  noteButton.onclick = () => {
-    if (noteReady()) Keepsakes.bonus();
-  };
+  bindNoteButton(noteButton);
   let awardsOrigin;
   function openAwardsDialog(origin = 'settings') {
     hideToast();
@@ -2754,16 +2860,14 @@
     const unlockedCount = state.achievements.length;
     const total = C.achievements.length;
     els.dialogTitle.textContent = C.ui.awardsDialogTitle;
-    noteButton.hidden = !noteReady();
+    refreshNoteButton(noteButton);
     els.btnDoneAwards.textContent = origin === 'finale' ? 'К открытке' : 'Назад в меню';
     document.getElementById('award-progress').innerHTML = C.achievements.map((_, i) =>
       `<i class="${i < unlockedCount ? 'filled' : ''}"></i>`).join('');
     let summary = `${unlockedCount}/${total}`;
     if (unlockedCount === total) summary += ' · ' + C.finale.allFoundBonus;
-    else if (!noteReady()) {
-      if (state.letterOpen) summary += ' · Записка у котят в финале';
-      else if (earnedNote()) summary += ' · Сюрприз после письма';
-      else summary += ` · За ${C.finale.noteAwards} награды — сюрприз в финале`;
+    else if (!state.letterOpen) {
+      summary += state.noteEarned ? ' · Записка после письма' : ' · Погладь Аню для сюрприза';
     }
     els.awardsSummary.textContent = summary;
 

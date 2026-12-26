@@ -806,14 +806,13 @@ window.FestiveAudio = (() => {
     texture(.075, 1150, [0,1,.3,.12,0], .135, 1.6);
   }
 
-  function playDice() {
+  function playDice(bounce = 0) {
     if (!canPlaySfx()) return;
     // С каждым отскоком кубик касается стола тише и чаще.
-    [0, .138, .228, .282].forEach((delay, i) => {
-      const level = .115 * Math.pow(.72, i);
-      texture(.031, i % 2 ? 2620 : 3060, [0, 1, .32, .12, 0], level, 1.8, delay);
-      texture(.046, 730, [0, 1, .42, .11, 0], level * 1.3, 3.2, delay);
-    });
+    // Момент удара задаёт сама анимация, включая остановку при выходе из зала.
+    const level = .13 * Math.pow(.76, bounce);
+    texture(.031, bounce % 2 ? 2620 : 3060, [0, 1, .32, .12, 0], level, 1.8);
+    texture(.046, 730, [0, 1, .42, .11, 0], level * 1.3, 3.2);
   }
 
   function playObjection() {

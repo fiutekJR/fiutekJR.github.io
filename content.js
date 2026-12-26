@@ -296,12 +296,16 @@ window.SITE_CONTENT = {
     beat2SideComment: { actor: 'dymok', speaker: 'Дымок', text: 'Записываю.' },
     beat2Choices: [
       {
-        id: 'snacks', label: 'Кинуть на харизму', say: 'Рыжик, ну отдай сладости)',
+        id: 'snacks', label: 'Уговорить Рыжика', say: 'Рыжик, ну верни мои сладости)',
+        roll: {
+          hint: 'Чем больше выпадет, тем легче его уговорить.',
+          result: 'Рыжик вернул сладости!'
+        },
         speaker: 'Пломбир', speakerIdx: 1,
-        topBubble: 'Выпало 20. Отдавай.',
+        topBubble: 'А кто надкусил конфеты?',
         sideComment: { actor: 'ryzhik', speaker: 'Рыжик', text: 'Я только понюхал!' },
         reply: 'Зубами?',
-        clause: 'Сладости вернуть Ане. Рыжику нюхать носом.'
+        clause: 'Рыжику впредь нюхать сладости носом.'
       },
       {
         id: 'supreme', label: 'Подколоть Дымка', say: 'Дымок, за ушком?)',
@@ -326,7 +330,7 @@ window.SITE_CONTENT = {
     decreeLines: [
       'Аню оправдать. Розовую коробку вручить.'
     ],
-    appealBtn: 'Апелляция',
+    appealBtn: 'Подать апелляцию',
     appealLine: 'Вы же выиграли.',
     appealAside: 'А дважды можно?',
     appeals: [
@@ -470,7 +474,6 @@ window.SITE_CONTENT = {
 
   finale: {
     title: 'Ты милашка!',
-    noteAwards: 3,
     photoCaption: 'Все три лапы «за»',
     subtitle: 'Теперь можно открыть настоящую коробку.',
     playAgainCta: 'Сыграть ещё',
