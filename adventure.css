@@ -315,6 +315,7 @@ html, body,.app-shell { overflow:clip; }
 @media(max-height:500px) and (orientation:landscape) {
   .app-shell .court-dialog-open .court-dock {max-height:calc(100% - 74px);}
   .app-shell .court-dialog-open #voices {top:14px;}
+  .app-shell .court-dialog-open .jury-reply {margin-top:-14px;}
   .app-shell .court-dialog-open .voice {font-size:12px;padding:9px 2px 2px;}
   .app-shell .court-dialog-open .voice b {font-size:13px;}
 }
@@ -430,6 +431,7 @@ html, body,.app-shell { overflow:clip; }
   background:none;border:8px solid transparent;border-image:var(--sky) 6 fill / 11px;color:#28495f;
   border-radius:0;box-shadow:none;font:600 17px var(--pixel);padding:0 7px 3px;min-height:48px;
 }
+#toast.award-notice {pointer-events:none;}
 #toast {border:8px solid transparent;border-image:var(--spruce) 6 fill / 10px;background:none;box-shadow:none;border-radius:0;padding:3px 8px 5px;color:#fff9de;font-size:13px;}
 #station-modal.invitation .photo-card {border:9px solid transparent;border-image:var(--paper) 6 fill / 12px;box-shadow:none;background:none;border-radius:0;padding:1px;}
 #station-modal.invitation .photo-frame {border-radius:1px;}
@@ -688,3 +690,98 @@ html, body,.app-shell { overflow:clip; }
  #souvenir .print-view h2 {margin:10px 0 0;}
 }
 #souvenir .dialog-close:focus-visible {outline:2px dashed #39806a;outline-offset:-5px;border-radius:50%;}
+
+/* Почтовая отметка у подписи. На маленьком экране шапка остаётся с письмом. */
+#station-modal .station-body:has(.letter-sheet) .sheet-head {
+  position:relative;
+  border-bottom:1px dashed #c59050;
+  padding:10px 6px 12px 14px;
+}
+#station-modal .station-body:has(.letter-sheet) h2 {line-height:1.04;}
+#station-modal .letter-sheet {padding-top:16px;}
+#station-modal .letter-sheet p {font-size:clamp(15px,3.8vw,16px);line-height:1.55;}
+#station-modal .letter-sign {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:16px 0 0;
+  gap:4px;
+  font-size:clamp(25px,6.6vw,31px);
+}
+.letter-mark {width:clamp(94px,32vw,134px);color:#477c84;opacity:.85;}
+.letter-mark svg {display:block;width:100%;height:auto;}
+.letter-mark .mark-label {font:700 9px var(--font-body);letter-spacing:.25px;}
+.letter-mark .mark-number {font:700 12px var(--pixel);}
+#station-modal .letter-ps {margin-top:11px!important;border-top-style:dashed;font-size:14px!important;line-height:1.45;}
+#station-modal .letter-ps .secret-inline {position:relative;white-space:nowrap;isolation:isolate;}
+.letter-ps .secret-inline.found::before {
+  content:"";position:absolute;inset:1px -5px;z-index:-1;
+  background:#ffd77999;border-radius:20% 5% 22% 10%;transform:rotate(-3deg);
+}
+.letter-award {display:flex;text-align:center;align-items:center;justify-content:center;gap:6px;margin:17px auto 0;color:#7a452a;font:600 14px/1.2 var(--pixel);}
+.letter-award img {width:15px;height:15px;image-rendering:pixelated;}
+@media (prefers-reduced-motion:no-preference) {
+  #station-modal .station-body:has(.letter-sheet) {animation:letter-unfold .43s var(--ease-out) both;transform-origin:top;}
+  @keyframes letter-unfold {from {opacity:0;transform:translateY(12px) scale(.985);}}
+  .letter-mark {animation:press-postmark .34s .54s var(--ease-out) both;}
+  @keyframes press-postmark {
+    from {opacity:0;transform:scale(1.23) rotate(5deg);}
+    62% {opacity:.96;transform:scale(.94) rotate(-1deg);}
+  }
+}
+
+/* Присяжные выглядывают из-за скамьи, когда камера занята судьями. */
+.jury-reply {
+  position:absolute;left:50%;transform:translate(-50%,-50%);width:max-content;
+  max-width:calc(100% - 24px);padding:5px 35px 6px;
+  color:#fff6e3;background:#55366a;border:2px solid #ffdfa3;border-radius:6px;
+  box-shadow:0 2px #4f2321;font:600 clamp(12px,3.55vw,15px)/1.2 var(--font-body);
+  text-align:center;text-wrap:balance;
+}
+.jury-reply::before,.jury-reply::after {
+  content:"";position:absolute;bottom:0;width:26px;height:34px;
+  background:center bottom / contain no-repeat;image-rendering:pixelated;
+}
+.jury-reply::before {left:4px;background-image:url('assets/court/jury-cat-0.png');}
+.jury-reply::after {right:4px;background-image:url('assets/court/jury-cat-1.png');}
+@media (prefers-reduced-motion:no-preference) {
+  .jury-reply {animation:gallery-in .22s var(--ease-out) both;}
+  @keyframes gallery-in {from {opacity:0;transform:translate(-50%,-32%) scale(.94);}}
+}
+
+/* Нажатие и движение пальца относятся к котёнку, которого коснулись первым. */
+.cat-hit {touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;}
+.cat-hit:focus-visible {outline:3px dashed #fff4bb;outline-offset:-5px;}
+#station-modal .cat-bubble[data-actor=ryzhik] strong {color:#963d19;}
+#station-modal .cat-bubble[data-actor=dymok] strong {color:#235978;}
+.pet-heart {
+  width:20px;height:17px;position:absolute;z-index:3;pointer-events:none;
+  background:url('assets/ui/heart.svg') center/contain no-repeat;
+  image-rendering:pixelated;filter:drop-shadow(1px 2px #703a3066);
+  animation:pet-heart-rise .82s ease-out both;
+}
+.pet-heart.blue {background-image:url('assets/ui/blue-heart.svg');width:15px;height:13px;}
+@keyframes pet-heart-rise {
+  from {opacity:.25;transform:translate(-50%,-30%) scale(.55);}
+  25% {opacity:1;transform:translate(-50%,-105%) scale(1.13);}
+  63% {opacity:1;transform:translate(-28%,-185%);}
+  to {opacity:0;transform:translate(-56%,-280%) scale(.74);}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .petting .kitten-name {animation:pet-name .36s var(--ease-out);}
+  @keyframes pet-name {45% {transform:translateY(-3px) rotate(-3deg) scale(1.06);}}
+}
+
+/* Мордочка показывает, кто комментирует последний пойманный подарок. */
+.app-shell .game-hud .game-ticker[data-cat] {gap:6px;min-height:31px;}
+.game-ticker[data-cat]::before {
+  content:"";display:block;width:28px;height:26px;flex:none;
+  background:center top/100% auto no-repeat;image-rendering:pixelated;
+}
+.game-ticker[data-cat=plombir]::before {background-image:url('assets/court/judge-plombir.png');}
+.game-ticker[data-cat=ryzhik]::before {background-image:url('assets/court/judge-ryzhik.png');}
+.game-ticker[data-cat=dymok]::before {background-image:url('assets/court/judge-dymok.png');}
+.app-shell .game-hud .game-score-num {transform-origin:left center;}
+
+/* При смене цели надпись обновляется в один кадр с цветом кнопки. */
+.controls-dock .action-btn {transition-property:transform;}

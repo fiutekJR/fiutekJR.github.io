@@ -159,6 +159,7 @@ window.RoomWorld = (() => {
     const ctx = canvas.getContext('2d');
     const C = window.SITE_CONTENT;
     const AudioFX = window.FestiveAudio;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const w = {
       viewW: 320,
@@ -209,6 +210,7 @@ window.RoomWorld = (() => {
           bounceY: 0,
           petPop: 0,
           happyTimer: 0,
+          mouth: 0,
           blinkTimer: 1.8 + i * 1.1,
           blinking: false
         })),
@@ -779,13 +781,11 @@ window.RoomWorld = (() => {
     function notifyGameHud(tickerText) {
       // При серии уловов озвучиваем только часть реплик, чтобы слышать сами подарки.
       const g = w.game;
-      if (tickerText && g.active && g.score < g.targetScore &&
-          (g.elapsed >= g.nextCommentAt || tickerText === C.game.commentary.almost)) {
-        const speaker = C.cats.findIndex(cat => tickerText.startsWith(cat.name + ':'));
-        if (speaker >= 0) {
-          AudioFX.playCatVoice(speaker, tickerText === C.game.commentary.start ? 'talk' : 'aside');
-          g.nextCommentAt = g.elapsed + 3.2;
-        }
+      const speaker = tickerText ? C.cats.findIndex(cat => tickerText.startsWith(cat.name + ':')) : -1;
+      if (speaker >= 0 && g.active && g.score < g.targetScore &&
+          g.elapsed >= g.nextCommentAt - (tickerText === C.game.commentary.almost ? 2 : 0)) {
+        AudioFX.playCatVoice(speaker, tickerText === C.game.commentary.start ? 'talk' : 'aside');
+        g.nextCommentAt = g.elapsed + 3.2;
       }
       if (callbacks.onGameHud) {
         callbacks.onGameHud({
@@ -795,6 +795,7 @@ window.RoomWorld = (() => {
           fever: w.game.feverTimer > 0,
           feverLeft: w.game.feverTimer,
           feverRatio: Math.max(0, Math.min(1, w.game.feverTimer / w.game.feverDuration)),
+          speaker,
           ticker: tickerText
         });
       }
@@ -1335,11 +1336,13 @@ window.RoomWorld = (() => {
             js.blinkTimer = js.blinking ? 0.13 : 2.3 + Math.random() * 2.8;
           }
 
-          const isTalking = ct.talkingJudge === i || (ct.whispering && i !== 1);
-          const talkAmp = ct.talkingJudge === i ? 5.2 : (ct.whispering ? 2.2 : 0);
-          const talkFreq = ct.talkingJudge === i ? 17 : 11;
+          // Кивок и движение рта совпадают со слогами, в том числе у шепчущихся котов.
+          const level = AudioFX.getCatVoiceLevel(i);
+          js.mouth += (level - js.mouth) * Math.min(1, dt * (level > js.mouth ? 31 : 17));
+          const isTalking = ct.talkingJudge === i || js.mouth > .1;
           const happyHop = js.happyTimer > 0 ? -Math.abs(Math.sin(w.elapsed * 11 + i * 0.9)) * 6.5 : 0;
-          const targetBounce = isTalking ? -Math.abs(Math.sin(w.elapsed * talkFreq + i * 1.4)) * talkAmp : happyHop;
+          const nod = -js.mouth * (ct.whispering ? 2.2 : 4.8);
+          const targetBounce = reduceMotion.matches ? 0 : isTalking ? nod : happyHop;
           const petBounce = js.petPop > 0 ? -Math.sin((js.petPop / 0.34) * Math.PI) * 9 : 0;
           js.bounceY += ((targetBounce + petBounce) - js.bounceY) * Math.min(1, dt * 22);
         }
@@ -1845,6 +1848,40 @@ window.RoomWorld = (() => {
       }
     }
 
+    // Области глаз и рта на уже загруженных спрайтах с улыбкой, в исходных пикселях.
+    const expressions = [
+      { eyes: [76, 82, 30, 30, 130, 80, 27, 25], mouth: [105, 116, 35, 18] },
+      { eyes: [58, 60, 33, 25, 113, 60, 33, 25], mouth: [83, 91, 39, 20] },
+      { eyes: [43, 71, 34, 27, 102, 71, 34, 27], mouth: [64, 106, 47, 17] }
+    ];
+    function drawJudgeFace(i, js, img, happy, width, height) {
+      if (!happy?.naturalWidth || (!js.blinking && js.mouth < .19) || reduceMotion.matches) return;
+      const { eyes, mouth } = expressions[i];
+      ctx.save();
+      ctx.translate(-width / 2, -height);
+      ctx.scale(width / img.naturalWidth, height / img.naturalHeight);
+      if (js.blinking) {
+        for (let k = 0; k < 8; k += 4) {
+          const x = eyes[k], y = eyes[k+1], w = eyes[k+2], h = eyes[k+3];
+          ctx.drawImage(happy, x, y, w, h, x, y, w, h);
+        }
+      }
+      if (js.mouth >= .19) {
+        const [x,y,w,h] = mouth;
+        ctx.drawImage(happy, x, y, w, h, x, y, w, js.mouth > .53 ? h : h * .72);
+        // У Дымка закрытая улыбка даже на весёлом кадре.
+        if (i === 2) {
+          const open = js.mouth > .53 ? 9 : 5;
+          ctx.fillStyle = '#713538';
+          ctx.fillRect(79, 112, 16, open);
+          ctx.fillRect(82, 112 + open, 10, 2);
+          ctx.fillStyle = '#e28d83';
+          ctx.fillRect(82, 110 + open, 10, 3);
+        }
+      }
+      ctx.restore();
+    }
+
     function drawCourtActorsBehindPlayer() {
       const ct = w.court;
 
@@ -1904,10 +1941,11 @@ window.RoomWorld = (() => {
         const targetH = customH !== null ? customH : jd.h * (img.naturalHeight / 220);
         const targetW = targetH * (img.naturalWidth / img.naturalHeight);
         const breath = isPlombirSwing ? 0 : Math.sin(w.elapsed * 2.6 + i * 1.7) * 0.015;
-        const isTalking = !isPlombirSwing && ct.talkingJudge === i;
-        const talkTilt = isTalking ? Math.sin(w.elapsed * 14) * 0.055 : 0;
-        const talkSquash = isTalking ? Math.sin(w.elapsed * 16) * 0.032 : 0;
-        const talkHop = isTalking ? -Math.abs(Math.sin(w.elapsed * 11)) * 3.2 : 0;
+        const isTalking = !isPlombirSwing && (ct.talkingJudge === i || js.mouth > .1);
+        const speaking = isTalking && !reduceMotion.matches;
+        const talkTilt = speaking ? Math.sin(w.elapsed * 6 + i) * .028 : 0;
+        const talkSquash = speaking ? js.mouth * .021 : 0;
+        const talkHop = speaking ? -Math.abs(Math.sin(w.elapsed * 5)) * 1.6 : 0;
 
         ctx.save();
         ctx.translate(Math.round(jd.x + js.leanX), Math.round(jd.benchY + js.bounceY + talkHop + swingDy));
@@ -1915,6 +1953,7 @@ window.RoomWorld = (() => {
         ctx.scale(1 - breath * 0.5 + talkSquash, 1 + breath - talkSquash);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, -targetW / 2, -targetH, targetW, targetH);
+        if (!isPlombirSwing && !useHappy) drawJudgeFace(i, js, img, sprites[jd.happySprite], targetW, targetH);
         ctx.restore();
 
         // Прыгающий маркер говорящего судьи (если нет бабла прямо над ним)
@@ -2098,15 +2137,32 @@ window.RoomWorld = (() => {
       if (!ct.bubbles.length && !voices.childElementCount) return;
       const width = w.pxWidth;
       const height = w.pxHeight;
-      const actors = ct.bubbles.map(b => {
+      // На телефоне ложа присяжных часто правее камеры. Их реплика идёт
+      // отдельной строкой на судейской скамье и не вытесняет шёпот двух судей.
+      const gallery = ct.dialogOpen && ct.bubbles.find(b => b.actor === 'jury');
+      const actors = ct.bubbles.filter(b => b !== gallery).map(b => {
         const judge = COURT_JUDGE_DEFS.find(j => j.id === b.actor);
         const x = ((judge?.x ?? COURT_JURY.x) - Math.round(w.camX)) * width / w.viewW;
         return { b, x };
       }).filter(({x}) => x >= -12 && x <= width + 12).slice(-2).sort((a,b) => a.x-b.x);
-      const key = JSON.stringify([width,height,w.viewH,actors.map(({b,x})=>[b.actor,b.text,b.whisper,Math.round(x)])]);
+      const key = JSON.stringify([width,height,w.viewH,gallery?.text,actors.map(({b,x})=>[b.actor,b.text,b.whisper,Math.round(x)])]);
       if (key === lastSpeech) return;
       lastSpeech = key;
       const active = new Set();
+      if (gallery) {
+        let reply = voices.querySelector('.jury-reply');
+        if (!reply) {
+          reply = document.createElement('div');
+          reply.className = 'jury-reply';
+          reply.setAttribute('aria-label', 'Присяжные');
+          voices.append(reply);
+        }
+        active.add(reply);
+        if (reply.textContent !== gallery.text) reply.textContent = gallery.text;
+        reply.style.left = width / 2 + 'px';
+        reply.style.maxWidth = (width - 18) + 'px';
+        reply.style.top = (273 * height / w.viewH) + 'px';
+      }
       for (const [i, {b,x}] of actors.entries()) {
         let node = voices.querySelector('[data-actor="'+b.actor+'"]');
         if (!node) {
@@ -2605,6 +2661,11 @@ window.RoomWorld = (() => {
           ctx.drawImage(sprite, 0, 0);
         } else {
           ctx.drawImage(sprite, -targetW / 2, -targetH, targetW, targetH);
+          if (p.blinking && !reduceMotion.matches && sprite === sprites.anyaIdle && sprites.anyaHappy?.naturalWidth) {
+            const unit = targetH / sprite.naturalHeight;
+            ctx.drawImage(sprites.anyaHappy, 31, 48, 52, 18,
+              -26 * unit, -targetH + 48 * unit, 52 * unit, 18 * unit);
+          }
         }
       } else {
         ctx.fillStyle = '#e58aa1';
@@ -2685,6 +2746,73 @@ window.RoomWorld = (() => {
         });
         ctx.restore();
       }
+    }
+
+    function drawLandingSpots() {
+      ctx.save();
+      for (const it of w.game.items) {
+        const def = ITEM_CATALOG[it.type];
+        const distance = GROUND_Y - it.y;
+        if (distance < 0 || it.y < 55) continue;
+        const t = Math.min(1, (it.y - 55) / (GROUND_Y - 130));
+        const radius = it.size * (.45 - t * .14);
+        ctx.globalAlpha = t * Math.min(1, distance / 55);
+        ctx.fillStyle = def.hazard ? 'rgba(153, 42, 49, .47)' : 'rgba(104, 49, 38, .32)';
+        ctx.beginPath();
+        ctx.ellipse(it.x, GROUND_Y - 3, radius, 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (def.hazard) {
+          // Тот же крестик, что около миски в инструкции. Он виден и без цвета.
+          ctx.save();
+          ctx.translate(Math.round(it.x), GROUND_Y - 4);
+          ctx.beginPath();
+          ctx.moveTo(-5, -5); ctx.lineTo(5, 5);
+          ctx.moveTo(5, -5); ctx.lineTo(-5, 5);
+          ctx.lineWidth = 5; ctx.strokeStyle = '#fff4d9'; ctx.stroke();
+          ctx.lineWidth = 2.5; ctx.strokeStyle = '#a22b3f'; ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Короткая дорожка лапок ведёт к выбранному предмету. При ручном управлении её нет.
+    const paw = new Path2D();
+    paw.moveTo(-6, -2);
+    paw.quadraticCurveTo(-5, -7, 0, -3);
+    paw.quadraticCurveTo(6, 0, 0, 3);
+    paw.quadraticCurveTo(-5, 7, -6, 2);
+    paw.closePath();
+    for (const [x, y] of [[1,-6], [5,-2.3], [5,2.3], [1,6]]) {
+      paw.moveTo(x + 1.8, y);
+      paw.arc(x, y, 1.8, 0, Math.PI * 2);
+    }
+
+    function drawPawTrail() {
+      if (w.tapTargetX === null || w.location !== 'home' || w.paused) return;
+      const dx = w.tapTargetX - w.player.x;
+      if (Math.abs(dx) < 33) return;
+      const dir = Math.sign(dx);
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const step = Math.floor(Math.abs(dx) / 33) - i;
+        if (step <= 0) break;
+        const x = w.tapTargetX - dir * (step - 1) * 33;
+        const distance = Math.abs(x - w.player.x);
+        const y = GROUND_Y - (step % 2 ? 3 : 8);
+        ctx.globalAlpha = .85 * Math.min(1, (distance - 33) / 15, (165 - distance) / 28);
+        ctx.save();
+        ctx.translate(Math.round(x), y);
+        ctx.scale(dir, .83);
+        ctx.rotate(step % 2 ? .18 : -.18);
+        ctx.strokeStyle = '#905428';
+        ctx.lineWidth = 1.9;
+        ctx.stroke(paw);
+        ctx.fillStyle = '#fff2ca';
+        ctx.fill(paw);
+        ctx.restore();
+      }
+      ctx.restore();
     }
 
     function drawFallingItems() {
@@ -2818,7 +2946,10 @@ window.RoomWorld = (() => {
       }
 
       if (w.mode !== 'explore') {
+        drawLandingSpots();
         drawFallingItems();
+      } else {
+        drawPawTrail();
       }
 
       if (w.location === 'court') {

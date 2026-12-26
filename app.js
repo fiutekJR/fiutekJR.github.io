@@ -307,7 +307,8 @@
     els.toast.hidden = true;
   }
 
-  function showToast(text, duration = 2900) {
+  function showToast(text, duration = 2900, award = false) {
+    els.toast.classList.toggle('award-notice', award);
     clearTimeout(toastTimer);
     els.toast.textContent = text;
     els.toast.hidden = false;
@@ -321,7 +322,7 @@
 
   els.toast.addEventListener('click', hideToast);
 
-  function unlockAchievement(id, { sound = true } = {}) {
+  function unlockAchievement(id, { sound = true, toast = true } = {}) {
     if (state.achievements.includes(id)) return false;
     state.achievements.push(id);
     saveState();
@@ -335,8 +336,8 @@
     if (meta) {
       if (sound) AudioFX.playAchievement();
       const complete = state.achievements.length === C.achievements.length;
-      showToast(complete ? '8 из 8! В достижениях тебя ждёт записка.' :
-        `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`, complete ? 4400 : 3100);
+      if (toast) showToast(complete ? '8 из 8! В достижениях тебя ждёт записка.' :
+        `${C.ui.awardsUnlockedToastPrefix} ${meta.title}`, complete ? 4400 : 3100, true);
       els.btnAwards.classList.remove('pulse');
       void els.btnAwards.offsetWidth;
       els.btnAwards.classList.add('pulse');
@@ -531,6 +532,7 @@
 
   function renderCatPhoto(sceneKey, imgSrc, imgAlt, caption) {
     const showHint = state.totalCatTaps === 0;
+    const petHint = window.matchMedia('(pointer: coarse)').matches ? 'Погладь котика пальцем' : 'Погладь котика';
     return `
       <figure class="photo-card" data-cat-scene="${sceneKey}">
         <div class="photo-frame">
@@ -546,11 +548,62 @@
         </div>
         <figcaption class="photo-bar">
           <span class="photo-caption-pill">${caption}</span>
-          <span class="photo-tap-hint">${showHint ? 'Нажми на котика' : `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`}</span>
+          <span class="photo-tap-hint">${showHint ? petHint : `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`}</span>
         </figcaption>
       </figure>
     `;
   }
+
+  function floatPetHeart(frame, x, y, blue = false) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const heart = document.createElement('i');
+    heart.className = blue ? 'pet-heart blue' : 'pet-heart';
+    heart.setAttribute('aria-hidden', 'true');
+    heart.style.left = x + 'px';
+    heart.style.top = y + 'px';
+    frame.append(heart);
+    heart.addEventListener('animationend', () => heart.remove(), { once: true });
+  }
+
+  // Одно поглаживание даёт одну реплику. Вертикальный жест оставляем прокрутке.
+  let stroke = null;
+  let strokedButton = null;
+  els.stationBody.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    strokedButton = null;
+    stroke = null;
+    const btn = e.target.closest('.cat-hit');
+    if (!btn) return;
+    stroke = { btn, id: e.pointerId, x: e.clientX, y: e.clientY, hearts: 0 };
+  });
+  els.stationBody.addEventListener('pointermove', e => {
+    if (!stroke || e.pointerId !== stroke.id) return;
+    if (!e.buttons || !stroke.btn.isConnected) { stroke = null; return; }
+    const dx = Math.abs(e.clientX - stroke.x);
+    const dy = Math.abs(e.clientY - stroke.y);
+    if (!stroke.hearts) {
+      if (dy > 8 && dy > dx) { stroke = null; return; }
+      if (dx < 12) return;
+      stroke.btn.setPointerCapture(e.pointerId);
+    } else if (dx + dy < 21) return;
+    const frame = stroke.btn.closest('.photo-frame');
+    const r = frame.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < 0 || x > r.width || y < 0 || y > r.height) return;
+    floatPetHeart(frame, x, y, stroke.hearts % 2 === 1);
+    stroke.hearts++;
+    stroke.x = e.clientX;
+    stroke.y = e.clientY;
+  });
+  els.stationBody.addEventListener('pointerup', e => {
+    if (!stroke || e.pointerId !== stroke.id) return;
+    const { btn, hearts } = stroke;
+    stroke = null;
+    if (!hearts) return;
+    strokedButton = btn;
+    handleCatTap(btn, btn.closest('.photo-card').dataset.catScene, e);
+  });
+  els.stationBody.addEventListener('pointercancel', () => { stroke = null; });
 
   function handleCatTap(btn, sceneKey, event) {
     const idx = Number(btn.dataset.catIndex);
@@ -568,15 +621,19 @@
     const hintEl = wrap.querySelector('.photo-tap-hint');
     if (hintEl) hintEl.textContent = `${C.ui.patCounterPrefix}: ${state.totalCatTaps}`;
 
-    wrap.classList.remove('hop');
-    void wrap.offsetWidth;
-    wrap.classList.add('hop');
+    const frame = btn.closest('.photo-frame');
+    const faceX = frame.clientWidth * [.2, .5, .8][idx];
+    const faceY = Math.min(42, frame.clientHeight * .175);
+    floatPetHeart(frame, faceX - 27, faceY, true);
+    floatPetHeart(frame, faceX + 25, faceY + 4);
+    wrap.querySelector('.petting')?.classList.remove('petting');
+    void btn.offsetWidth;
+    btn.classList.add('petting');
     AudioFX.playCatVoice(idx, 'pet');
 
     const rect = btn.getBoundingClientRect();
     const cx = event.clientX || (rect.left + rect.width / 2);
     const cy = event.clientY || (rect.top + rect.height * 0.45);
-    spawnSparkles(cx, cy, 8, false);
 
     clearTimeout(bubbleTimer);
     wrap.querySelectorAll('.cat-bubble').forEach((b) => b.remove());
@@ -584,6 +641,8 @@
 
     const bubble = document.createElement('div');
     bubble.className = 'cat-bubble';
+    bubble.setAttribute('role', 'status');
+    bubble.dataset.actor = cat.id;
     bubble.innerHTML = `<strong>${cat.name}:</strong>${line}`;
     bubble.style.setProperty('--tail-x', `${[19, 50, 81][idx] || 50}%`);
     wrap.appendChild(bubble);
@@ -764,6 +823,7 @@
     AudioFX.stopVoices();
     stopTypewriter();
     currentSheet = null;
+    stroke = strokedButton = null;
     els.stationModal.hidden = true;
     syncModalShellState();
     world.setPaused(false);
@@ -1608,12 +1668,38 @@
           <article class="letter-sheet">
             <div class="letter-ornament" aria-hidden="true">${ICONS.spark}</div>
             ${C.letter.paragraphs.map((p) => `<p>${p}</p>`).join('')}
-            <div class="letter-sign">
-              <div>${C.letter.signoff}</div>
-              <div>${C.letter.signature}</div>
-            </div>
-            <p class="letter-ps">${C.letter.postscriptPrefix}<button type="button" class="secret-inline" data-sheet-action="letter-67">${C.letter.postscriptSecret}</button>${C.letter.postscriptSuffix}</p>
+            <footer class="letter-sign">
+              <div class="letter-mark" role="img" aria-label="Кошачья почта, дело № 67. Печать сломана.">
+                <svg viewBox="0 0 124 78" aria-hidden="true">
+                  <g transform="rotate(-13 39 39)" fill="none" stroke="currentColor">
+                    <path d="M75 31q9-5 21 0t24 0 M76 38q9-5 21 0t24 0 M75 45q9-5 21 0t24 0"/>
+                    <circle cx="39" cy="39" r="36" stroke-width="2"/>
+                    <circle cx="39" cy="39" r="32.5"/>
+                    <path id="letter-mark-arc" d="M13 39a26 26 0 0 1 52 0" stroke="none"/>
+                    <g stroke="none" fill="currentColor" text-anchor="middle">
+                      <text class="mark-label"><textPath href="#letter-mark-arc" startOffset="50%">КОШАЧЬЯ ПОЧТА</textPath></text>
+                      <g transform="translate(39 37)">
+                        <ellipse cx="-11" cy="-2" rx="3.1" ry="4.3" transform="rotate(-25 -11 -2)"/>
+                        <ellipse cx="-4" cy="-7" rx="3.1" ry="4.4"/>
+                        <ellipse cx="4" cy="-7" rx="3.1" ry="4.4"/>
+                        <ellipse cx="11" cy="-2" rx="3.1" ry="4.3" transform="rotate(25 11 -2)"/>
+                        <path d="M-9 7Q0-8 9 7Q12 14 3 12Q0 11 -3 12Q-12 14 -9 7"/>
+                      </g>
+                      <text x="39" y="62" class="mark-number">№ 67</text>
+                    </g>
+                  </g>
+                </svg>
+              </div>
+              <div>${C.letter.signoff}<br>${C.letter.signature}</div>
+            </footer>
+            <p class="letter-ps">${C.letter.postscriptPrefix}<button type="button" class="secret-inline ${state.secrets67.includes('letter') ? 'found' : ''}" data-sheet-action="letter-67">${C.letter.postscriptSecret}</button>${C.letter.postscriptSuffix}</p>
           </article>
+          <div class="letter-award" role="status">
+            <img src="assets/ui/trophy.svg" alt="">
+            ${state.achievements.length === C.achievements.length
+              ? '8 из 8! В достижениях тебя ждёт записка.'
+              : C.achievements.find(a => a.id === 'letter-opened').title}
+          </div>
           <div class="actions-row">
             ${!state.visitedStations.includes('finale') ? `
               <button type="button" class="btn-primary" data-sheet-action="walk-to-finale">
@@ -1660,6 +1746,7 @@
   }
 
   function openStationSheet(kind) {
+    if (kind === 'letter') hideToast();
     world.setPaused(true);
     world.clearBubble();
     els.stationBody.classList.remove('envelope-opening');
@@ -1798,6 +1885,7 @@
     initialVisited: state.visitedStations,
     onUserMoved: () => {
       Keepsakes.dismiss();
+      if (!els.toast.hidden && els.toast.classList.contains('award-notice')) hideToast();
       if (!userMovedOnce) {
         userMovedOnce = true;
         els.worldHint.hidden = true;
@@ -1841,9 +1929,15 @@
         }
       }
     },
-    onGameHud: ({ score, targetScore, combo, fever, feverLeft, feverRatio, ticker }) => {
+    onGameHud: ({ score, targetScore, combo, fever, feverLeft, feverRatio, ticker, speaker }) => {
       const clamped = Math.min(targetScore, score);
-      els.gScore.textContent = `${clamped} / ${targetScore}`;
+      const value = `${clamped} / ${targetScore}`;
+      if (value !== els.gScore.textContent) {
+        els.gScore.textContent = value;
+        if (clamped && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          els.gScore.animate([{ transform: 'scale(1.13)' }, { transform: 'scale(1)' }], { duration: 200 });
+        }
+      }
       els.gProgressTrack.hidden = false;
       els.gProgressFill.style.width = `${Math.min(100, (clamped / targetScore) * 100).toFixed(1)}%`;
       els.gCombo.hidden = combo < 2;
@@ -1853,7 +1947,11 @@
       els.gFeverTrack.hidden = !fever;
       if (fever) els.gFeverFill.style.width = `${(feverRatio * 100).toFixed(1)}%`;
       els.thumbSlider.classList.toggle('fever', fever);
-      if (ticker) els.gTicker.textContent = ticker;
+      if (ticker) {
+        els.gTicker.textContent = ticker;
+        if (speaker >= 0) els.gTicker.dataset.cat = C.cats[speaker].id;
+        else delete els.gTicker.dataset.cat;
+      }
     },
     onFever: () => {
       unlockAchievement('peach-fever', { sound: false });
@@ -2202,6 +2300,7 @@
     }
 
     if (act === 'court-to-decree') {
+      finishTypewriterNow();
       actionEl.disabled = true;
       actionEl.textContent = 'Ставим печать…';
       // Финальный ДВОЙНОЙ удар молотком по трибуне + ликование присяжных + разблокировка ходьбы!
@@ -2217,6 +2316,7 @@
       appealCase = null;
 
       courtCueTimers.push(window.setTimeout(() => {
+        world.clearCourtBubbles();
         openCourtDialog('decree');
       }, 1050));
       return;
@@ -2257,6 +2357,10 @@
   els.stationBody.addEventListener('click', (e) => {
     const catBtn = e.target.closest('.cat-hit');
     if (catBtn) {
+      if (e.detail && catBtn === strokedButton) {
+        strokedButton = null;
+        return;
+      }
       const wrap = catBtn.closest('.photo-card');
       handleCatTap(catBtn, wrap?.dataset.catScene || 'intro', e);
       return;
@@ -2357,17 +2461,20 @@
         saveState();
         markVisited('letter');
         syncStoryState();
-        unlockAchievement('letter-opened');
+        // Читаем с первой строки. Награду показываем на самом письме, ниже подписи.
+        unlockAchievement('letter-opened', { sound: false, toast: false });
+        AudioFX.playPaper();
         renderStationSheet('letter');
         const card = els.stationModal.querySelector('.modal-card');
         if (card) card.scrollTop = 0;
-      }, 860);
+      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 860);
       return;
     }
 
     if (act === 'letter-67') {
       const rect = actionEl.getBoundingClientRect();
       AudioFX.playBulb(6);
+      actionEl.classList.add('found');
       recordSecret67('letter', C.letter.postscriptToast, rect.left + rect.width / 2, rect.top);
       return;
     }

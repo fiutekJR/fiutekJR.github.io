@@ -14,6 +14,8 @@ window.FestiveAudio = (() => {
   let timer = null;
   let effectsGain = null;
   let catGain = null;
+  let activeCall = null;
+  let speechLevels = null;
   let juryGain = null;
   let bowed = null;
   let nextAt = 0;
@@ -304,6 +306,7 @@ window.FestiveAudio = (() => {
     effectsGain = null;
     lastPurr = -Infinity;
     catGain = juryGain = null;
+    activeCall = null;
   }
 
   function syncPlayback() {
@@ -419,6 +422,14 @@ window.FestiveAudio = (() => {
       const bytes = await response.arrayBuffer();
       const decoder = new OfflineContext(1, 1, 16000);
       roomSounds = await decoder.decodeAudioData(bytes);
+      // Громкость каждого отрезка в 20 мс нужна только для мимики судей.
+      const pcm = roomSounds.getChannelData(0);
+      const size = Math.round(roomSounds.sampleRate / 50);
+      speechLevels = new Float32Array(Math.ceil(pcm.length / size));
+      for (let i = 0; i < pcm.length; i++) speechLevels[Math.floor(i / size)] += pcm[i] * pcm[i];
+      for (let i = 0; i < speechLevels.length; i++) {
+        speechLevels[i] = Math.min(1, Math.sqrt(speechLevels[i] / size) * 4.7);
+      }
     } catch {
       // При медленной сети, ошибке загрузки или запуске с диска остаётся синтез.
     }
@@ -430,7 +441,9 @@ window.FestiveAudio = (() => {
     source.buffer = roomSounds;
     source.playbackRate.value = rate;
     source.connect(channel(level, destination));
-    source.start(ctx.currentTime + .004 + delay, offset / 1000, length / 1000);
+    const at = ctx.currentTime + .004 + delay;
+    source.start(at, offset / 1000, length / 1000);
+    return at;
   }
 
   // У каждого кота свои интонации и короткая тихая реплика для шёпота.
@@ -446,6 +459,7 @@ window.FestiveAudio = (() => {
     fadeOut(catGain);
     fadeOut(juryGain);
     catGain = juryGain = null;
+    activeCall = null;
   }
 
   function playCatVoice(index, tone = 'talk') {
@@ -461,8 +475,17 @@ window.FestiveAudio = (() => {
     const speed = clip[2] * (.97 + Math.random() * .06);
     const level = tone === 'whisper' ? .088 : tone === 'aside' ? .106 : .137;
     duckForVoice(clip[1] / 1000 / speed);
-    playClip(clip, speed, level, catGain);
+    const at = playClip(clip, speed, level, catGain);
+    activeCall = { index, at, speed, offset: clip[0], length: clip[1] };
     if (tone === 'pet') playPurr(index, catGain);
+  }
+
+  function getCatVoiceLevel(index) {
+    if (!activeCall || activeCall.index !== index || !speechLevels) return 0;
+    const { at, speed, offset, length } = activeCall;
+    const ms = (ctx.currentTime - at) * 1000 * speed;
+    if (ms < 0 || ms >= length) return 0;
+    return speechLevels[Math.floor((offset + ms) / 20)] || 0;
   }
 
   function playJury() {
@@ -797,6 +820,7 @@ window.FestiveAudio = (() => {
     playBulb,
     playPurr,
     playCatVoice,
+    getCatVoiceLevel,
     playJury,
     stopVoices,
     playPaper,
