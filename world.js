@@ -372,9 +372,11 @@ window.RoomWorld = (() => {
         newViewW = minWidth;
         newViewH = Math.round(newViewW / aspect);
       }
-      if (rect.height <= 500 && aspect > 1) {
-        newViewH = VIEW_H;
-        newViewW = Math.min(getWorldW(), Math.round(VIEW_H * aspect));
+      // В горизонтальном режиме панель суда стоит сбоку, даже если само полотно уже своей высоты.
+      const courtBesidePanel = dialogue && w.location === 'court' && window.matchMedia('(orientation: landscape)').matches;
+      if (rect.height <= 500 && (aspect > 1 || courtBesidePanel)) {
+        newViewH = Math.max(VIEW_H, Math.ceil(minWidth / aspect));
+        newViewW = Math.min(getWorldW(), Math.round(newViewH * aspect));
       }
       w.canvasLeft = canvas.offsetLeft;
       w.canvasTop = canvas.offsetTop;

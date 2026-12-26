@@ -17,7 +17,7 @@
   <link rel="preload" href="assets/room/sounds.wav?v=2" as="fetch" crossorigin>
   <link rel="preload" href="fonts/PixelifySans.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="styles.css?v=67.15">
-  <link rel="stylesheet" href="adventure.css?v=67.36">
+  <link rel="stylesheet" href="adventure.css?v=67.37">
 </head>
 <body>
   <canvas id="snow-canvas" aria-hidden="true"></canvas>
@@ -212,6 +212,14 @@
   <!-- Салют и искры поверх всего экрана (включая открытые карточки!) -->
   <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
 
+  <dialog id="evidence-view" aria-labelledby="evidence-caption">
+    <img alt="">
+    <div>
+      <span id="evidence-caption"></span>
+      <button type="button" aria-label="Закрыть фото"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </dialog>
+
   <dialog id="souvenir">
     <article>
       <button class="dialog-close" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -247,11 +255,11 @@
       </section>
     </article>
   </dialog>
-  <script src="content.js?v=67.35"></script>
+  <script src="content.js?v=67.37"></script>
   <script src="audio.js?v=67.32"></script>
   <script src="winter.js?v=67.15"></script>
-  <script src="world.js?v=67.33"></script>
-  <script src="keepsakes.js?v=67.35"></script>
-  <script src="app.js?v=67.36"></script>
+  <script src="world.js?v=67.37"></script>
+  <script src="keepsakes.js?v=67.37"></script>
+  <script src="app.js?v=67.37"></script>
 </body>
 </html>

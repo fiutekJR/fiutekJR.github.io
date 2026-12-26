@@ -226,8 +226,67 @@ html, body,.app-shell { overflow:clip; }
 .verdict-options button svg,.parcel button svg {width:20px;height:20px;}
 #court-dock button:active {transform:translateY(2px);}
 #court-dock .objection-banner {font:600 15px var(--pixel);color:#9e213a; background:none;margin:0 0 4px;padding:0;}
+/* Улика приколота к реплике, а крупный снимок открывается по желанию. */
+#court-dock .court-objection:has(.court-photo) {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(92px,28vw,142px);
+  grid-template-rows:auto auto 1fr auto;column-gap:clamp(8px,2.4vw,16px);
+}
+#court-dock .court-objection .objection-banner {justify-self:start;margin:5px 0 10px;padding:2px 6px;}
+#court-dock .court-objection .court-line:not(.typing) {text-wrap:balance;}
+#court-dock .court-objection .court-next-row {grid-column:1/-1;}
+#court-dock .court-photo {
+  grid-area:1/2/4/3;align-self:center;position:relative;display:grid;gap:3px;
+  padding:4px 4px 3px;border:1px solid #b68b65;background:#fffdf0;border-radius:1px;
+  box-shadow:1px 3px 0 #78442855;transform:rotate(3deg);cursor:zoom-in;
+  font:700 12px/1.2 var(--font-body);color:#65422d;text-align:center;
+}
+#court-dock .court-photo img {width:100%;height:auto;display:block;image-rendering:auto;}
+#court-dock .court-photo::after {
+  content:"";position:absolute;bottom:25px;right:6px;pointer-events:none;
+  background:#fff8e6 url("assets/ui/lens.svg") center/16px 16px no-repeat;
+  width:21px;height:21px;border:1px solid #734c2c;border-radius:50%;
+}
+#court-dock .court-photo:focus-visible,#evidence-view button:focus-visible {outline:3px solid #267356;outline-offset:1px;}
+@media (prefers-reduced-motion:no-preference) {
+  #court-dock .court-photo {animation:show-evidence .26s var(--ease-out) both;}
+  @keyframes show-evidence {from {opacity:0;transform:translateY(-8px) rotate(-5deg) scale(1.05);}}
+}
+@media (orientation:portrait) and (max-height:670px) {
+  #court-dock .court-objection:has(.court-photo) {grid-template-columns:minmax(0,1fr) clamp(86px,15svh,100px);}
+  #court-dock .court-objection .court-top .stamp-btn {min-height:30px;}
+  #court-dock .court-objection .objection-banner {margin:0 0 6px;padding:1px 5px;}
+  #court-dock .court-objection .court-line {margin-bottom:0;}
+  #court-dock .court-objection .court-paths {margin-top:7px;}
+  #court-dock .court-objection .court-next-btn {min-height:44px;}
+  #court-dock .court-photo {font-size:11px;}
+}
+@media (orientation:landscape) and (max-height:500px) {
+  #court-dock .court-objection:has(.court-photo) {
+    grid-template-columns:minmax(0,1fr) clamp(62px,11vw,108px);column-gap:8px;
+    padding:0 3px 2px;
+  }
+  #court-dock .court-photo {grid-row:2/4;gap:1px;padding:2px;font-size:10px;}
+  #court-dock .court-photo::after {width:16px;height:16px;background-size:12px;bottom:17px;right:3px;}
+  #court-dock .court-photo .photo-label {display:none;}
+  #court-dock .court-objection .court-top {grid-column:1/-1;min-height:28px;}
+  #court-dock .court-objection .court-top .stamp-btn {min-height:30px;}
+  #court-dock .court-objection .objection-banner {font-size:13px;padding:1px 3px;margin:2px 0 6px;}
+  #court-dock .court-objection .court-line {font-size:14px;min-height:0;margin:0;line-height:1.24;}
+  #court-dock .court-objection .court-paths {margin-top:5px;}
+}
+#evidence-view {
+  margin:auto;padding:9px 9px 0;width:min(500px,92vw,calc(100dvh - 84px));
+  border:2px solid #593321;border-radius:3px;color:#663a28;background:#fff9e9;
+  box-shadow:0 5px 0 #643428,0 12px 42px #24100666;
+}
+#evidence-view::backdrop {background:#271517b8;}
+#evidence-view img {width:100%;height:auto;aspect-ratio:1;display:block;image-rendering:auto;cursor:zoom-out;}
+#evidence-view div {display:flex;align-items:center;justify-content:space-between;gap:4px;padding-left:4px;}
+#evidence-caption {font:600 clamp(13px,min(4.1vw,4.1dvh),19px)/1.2 var(--pixel);}
+#evidence-view button {background:none;color:inherit;border:0;width:44px;height:44px;display:grid;place-items:center;flex:none;}
+#evidence-view button svg {width:22px;height:22px;}
 #court-dock.is-decree {max-height:calc(100% - var(--safe-top) - var(--safe-bottom) - 58px);}
-.verdict-options {display:grid;grid-template-columns:1fr;gap:4px;}
+.verdict-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
 .verdict-options .roam {border-image-source:var(--honey); color:#512626;}
 .verdict-options .appeal-link {min-height:46px; border-image-source:var(--wood); color:#fff1cd;font-size:16px;}
 .rejection {position:absolute;bottom:35%;left:50%;transform:translateX(-50%) rotate(-8deg);font:700 17px var(--pixel);color:#a62a3d;
@@ -710,9 +769,13 @@ html, body,.app-shell { overflow:clip; }
  #souvenir article {padding:4px 8px 8px;}
 }
 
-#court-dock .verdict-options.has-ruling {grid-template-columns:1fr 1fr;}
-#court-dock .has-ruling .roam {grid-column:1/-1;}
-#court-dock .has-ruling .appeal-link {padding:0 0 3px;gap:4px;font-size:clamp(13px,3.7vw,16px);}
+#court-dock .verdict-options .roam {grid-column:1/-1;}
+#court-dock .verdict-options .appeal-link {padding:0 0 3px;gap:4px;font-size:clamp(13px,3.7vw,16px);}
+@media (orientation:landscape) and (max-height:500px) and (max-width:780px) {
+  #court-dock .verdict-options .appeal-link {font-size:clamp(12px,2.4vw,14px);}
+  #court-dock .verdict-options .appeal-link svg {display:none;}
+  #court-dock .verdict-options .roam {font-size:16px;min-height:44px;}
+}
 #court-dock .ruling-record {border-block:1px dashed #b68a56;padding:6px 0;color:#265745;margin:7px 0 0;}
 #court-dock .ruling-record b {display:block;font:600 17px/1.1 var(--pixel);}
 #court-dock .ruling-record p {margin:3px 0 0;color:#462d1f;font:14px/1.22 Georgia,serif;}
@@ -722,7 +785,7 @@ html, body,.app-shell { overflow:clip; }
 #court-dock [data-choice=witness] img:not(.reply-arrow) {width:30px;}
 #waypoints [data-wp=court-jury] img {clip-path:inset(0 0 31%);transform:scale(1.25) translateY(13%);}
 @media(max-width:355px) {
- #court-dock .has-ruling .appeal-link svg {display:none;}
+ #court-dock .verdict-options .appeal-link svg {display:none;}
  #court-dock .ruling-record p {font-size:13px;}
  #court-dock .court-choice-btn {grid-template-columns:32px 1fr 12px;}
  #court-dock .reply-art {width:32px;}

@@ -44,6 +44,10 @@
 
   const placeBtn = document.getElementById('place-name');
   const settings = document.getElementById('settings');
+  const evidenceView = document.getElementById('evidence-view');
+  evidenceView.addEventListener('click', (e) => {
+    if (e.target === evidenceView || e.target.closest('button,img')) evidenceView.close();
+  });
   const settingsBtn = document.getElementById('btn-settings');
   const effectsBtn = document.getElementById('btn-effects');
   const els = {
@@ -1447,6 +1451,7 @@
     stopTypewriter();
     clearCourtCues();
     const stampFound = state.secrets67.includes('protocol');
+    const photo = councilStep === 'r1' && councilReply1?.photo;
     const ruling = C.council.appeals.flatMap(item => item.answers).find(item => item.id === state.appealId);
     const savedClause = C.council.beat2Choices.find((c) => c.id === state.councilChoice);
     let html = '';
@@ -1526,6 +1531,11 @@
           </div>
           ${councilReply1.banner ? `<div class="objection-banner">${councilReply1.banner}</div>` : ''}
           <p id="court-line" class="court-line">${councilReply1.reply}</p>
+          ${photo ? `<button type="button" class="court-photo" data-court-action="inspect-evidence"
+            aria-haspopup="dialog" aria-controls="evidence-view" aria-label="Увеличить фото носа Рыжика">
+            <img src="${photo.src}" alt="${photo.alt}" width="160" height="160">
+            <span><span class="photo-label">Фото </span>${photo.caption}</span>
+          </button>` : ''}
           <div class="court-next-row court-paths">
             <button type="button" class="court-next-btn" data-court-action="court-next-question">Дальше</button>
             <button type="button" class="court-next-btn" data-court-action="court-to-whisper">${C.council.nextCta}</button>
@@ -1646,14 +1656,14 @@
             </div>
           </div>
         </div>
-        <div class="verdict-options ${ruling ? 'has-ruling' : ''}">
+        <div class="verdict-options">
           <button type="button" class="roam" data-court-action="close-court-dock">
             ${ICONS.paw}<span>${C.council.roamCourtBtn}</span>
           </button>
           <button type="button" class="appeal-link" data-court-action="court-appeal">
             ${ICONS.mail} ${ruling ? 'Ещё апелляция' : C.council.appealBtn}
           </button>
-          ${ruling ? '<button class="appeal-link" data-court-action="court-replay">Суд заново</button>' : ''}
+          <button type="button" class="appeal-link" data-court-action="court-replay">Суд заново</button>
         </div>
       `;
     }
@@ -1661,11 +1671,14 @@
     els.courtDock.classList.toggle('is-decree', councilStep === 'decree');
     els.courtDock.dataset.step = councilStep;
     const hasChoices = ['q1', 'q2', 'appeal', 'hearing'].includes(councilStep);
-    const panelPrompt = hasChoices ? 'Показать ответы' : typeTarget ? 'Коснись экрана' : '';
+    const panelPrompt = hasChoices ? 'Показать ответы' : photo ? 'Показать фото' : typeTarget ? 'Коснись экрана' : '';
     // Пока говорят коты, браузер уже загружает картинки для следующей панели.
     const panel = document.createRange().createContextualFragment(html);
+    const thumbnail = panel.querySelector('.court-photo');
+    if (thumbnail) thumbnail.querySelector('img').onerror = () => thumbnail.remove();
     readCourtLines(lines, panelPrompt, () => {
       els.courtDock.replaceChildren(panel);
+      if (thumbnail?.isConnected) AudioFX.playShutter();
       els.courtDock.scrollTop = 0;
       if (typeTarget) {
         els.courtDock.querySelector('.court-speaker').dataset.actor = actorKeyByIdx(typeTarget.idx);
@@ -1942,6 +1955,7 @@
   }
 
   function handleInteractStation(stationId) {
+    Keepsakes.dismiss();
     if (stationId === 'court-door') {
       leaveCouncilLocation();
       return;
@@ -2433,6 +2447,19 @@
 
 
 
+    if (act === 'inspect-evidence') {
+      if (councilStep !== 'r1' || !councilReply1?.photo || evidenceView.open) return;
+      finishTypewriterNow();
+      const { photo, banner } = councilReply1;
+      const image = evidenceView.querySelector('img');
+      image.src = photo.src;
+      image.alt = photo.alt;
+      document.getElementById('evidence-caption').textContent = banner + ' · Фото ' + photo.caption;
+      evidenceView.showModal();
+      AudioFX.playPaper();
+      return;
+    }
+
     if (act === 'stamp-67') {
       const rect = actionEl.getBoundingClientRect();
       AudioFX.playStamp();
@@ -2794,7 +2821,7 @@
 
   // Закрытие любой модалки или выход из зала суда по Escape
   window.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || document.getElementById('souvenir').open) return;
+    if (e.key !== 'Escape' || evidenceView.open || document.getElementById('souvenir').open) return;
     if (els.appShell.classList.contains('map-open')) { showMap(false); return; }
     if (!settings.hidden) { closeSettings(); return; }
     if (!els.awardsModal.hidden) {
