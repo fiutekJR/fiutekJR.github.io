@@ -760,8 +760,10 @@
       wrap.classList.remove('has-bubble');
     }, 3400);
 
-    if (state.pattedCats.length === C.cats.length) unlockAchievement('all-cats');
-    else if (sceneKey === 'finale') refreshFinale();
+    if (state.pattedCats.length === C.cats.length) {
+      // Когда на фото появляется кнопка записки, не закрываем поздравление уведомлением.
+      unlockAchievement('all-cats', { toast: sceneKey !== 'finale' || noteReady() });
+    } else if (sceneKey === 'finale') refreshFinale();
     if (state.totalCatTaps === 6) {
       showToast(C.surprises.sixTapsWhisper, 2500);
     } else if (state.totalCatTaps === 7) {
