@@ -1662,8 +1662,10 @@
     els.courtDock.dataset.step = councilStep;
     const hasChoices = ['q1', 'q2', 'appeal', 'hearing'].includes(councilStep);
     const panelPrompt = hasChoices ? 'Показать ответы' : typeTarget ? 'Коснись экрана' : '';
+    // Пока говорят коты, браузер уже загружает картинки для следующей панели.
+    const panel = document.createRange().createContextualFragment(html);
     readCourtLines(lines, panelPrompt, () => {
-      els.courtDock.innerHTML = html;
+      els.courtDock.replaceChildren(panel);
       els.courtDock.scrollTop = 0;
       if (typeTarget) {
         els.courtDock.querySelector('.court-speaker').dataset.actor = actorKeyByIdx(typeTarget.idx);

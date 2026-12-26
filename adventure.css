@@ -132,14 +132,18 @@ html, body,.app-shell { overflow:clip; }
 .voice.whisper b {border-style:dashed;}
 .voice.previous {filter:brightness(.91) saturate(.8);}
 #world-wrap:has(.jury-reply) #anya-reaction {bottom:auto;top:calc(var(--pat-height) + 8px);}
+.app-shell.in-council:where(:not(.map-open,.modal-open)) #toast {
+  top:calc(var(--safe-top) + 50px);
+  border-width:5px;border-image-width:8px;padding:2px 6px 4px;font-size:12px;line-height:1.16;
+}
 .app-shell.in-council:has(.court-dialog-open) #toast {
   top:max(3px,env(safe-area-inset-top));left:calc(50% + 28px);max-width:calc(100% - 190px);
-  border-width:5px;border-image-width:8px;padding:2px 6px 4px;font-size:12px;line-height:1.16;
 }
 @media (max-width:360px) {
   .app-shell.in-council:has(.court-dialog-open) #toast {left:50%;max-width:calc(100% - 135px);}
 }
 @media (max-height:500px) and (orientation:landscape) {
+  .app-shell.in-council:where(:not(.map-open,.modal-open)) #toast {top:max(2px,env(safe-area-inset-top));}
   .app-shell.in-council:has(.court-dialog-open) #toast {left:29%;max-width:calc(58% - 12px);}
   #world-wrap:has(.jury-reply) #anya-reaction {top:calc(7px - var(--pat-y));}
 }
@@ -436,8 +440,12 @@ html, body,.app-shell { overflow:clip; }
   .app-shell .court-dialog-open .court-dock {max-height:calc(100% - 74px);}
   .app-shell .court-dialog-open #voices {top:14px;}
   .app-shell .court-dialog-open .jury-reply {margin-top:-14px;}
-  .app-shell .court-dialog-open .voice {font-size:12px;padding:9px 2px 2px;}
-  .app-shell .court-dialog-open .voice b {font-size:13px;}
+  .app-shell.in-council .voice {font-size:12px;padding:9px 2px 2px;}
+  .app-shell.in-council .voice b {font-size:13px;}
+  .app-shell.in-council:not(:has(.court-dialog-open)) .voice b {top:-16px;}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:700px) {
+  .app-shell.in-council:not(:has(.court-dialog-open)) :is(#place-name,#btn-leave-court) span {display:none;}
 }
 
 /* The council's New Year postcard */
